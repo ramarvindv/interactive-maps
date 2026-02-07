@@ -1,0 +1,4053 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.0.0/css/bootstrap-glyphicons.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_8339c8e3699c3891bf05bdb9b22f5dee {
+                    position: relative;
+                    width: 100.0%;
+                    height: 100.0%;
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+
+            <style>html, body {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+            }
+            </style>
+
+            <style>#map {
+                position:absolute;
+                top:0;
+                bottom:0;
+                right:0;
+                left:0;
+                }
+            </style>
+
+            <script>
+                L_NO_TOUCH = false;
+                L_DISABLE_3D = false;
+            </script>
+
+        
+    <script src="https://cdn.jsdelivr.net/npm/leaflet-ant-path@1.1.2/dist/leaflet-ant-path.min.js"></script>
+</head>
+<body>
+    
+    
+<div style="
+    position: fixed; top: 20px; right: 20px; z-index: 9999;
+    background: white; padding: 15px; border-radius: 8px; width: 320px;
+    box-shadow: 0 0 15px rgba(0,0,0,0.3); font-family: 'Segoe UI', sans-serif;
+">
+    <h3 style="margin-top:0; border-bottom:2px solid #333; padding-bottom:5px;">Risk Simulator</h3>
+    
+    <label style="font-weight:bold; color:#555;">SELECT SCENARIO:</label>
+    <select id="scenarioSel" onchange="switchLayer()" style="width:100%; padding:8px; margin-top:5px; border:2px solid #007bff; border-radius:4px; font-size:14px;">
+        <option value="normal">1. Normal Operations</option>
+        <option value="supplier_fail">2. Risk: Supplier Failure</option>
+        <option value="mfg_fail">3. Risk: Mfg Outage</option>
+        <option value="demand_stop">4. Risk: Demand Shock</option>
+    </select>
+
+    <div id="descBox" style="
+        margin-top:15px; background:#f0f9ff; 
+        border-left:5px solid #28a745; padding:10px; font-size:13px;
+        transition: all 0.3s ease;
+    ">
+        <b>Status:</b> Normal<br>Standard routing optimization active.
+    </div>
+</div>
+
+<div style="
+    position: fixed; bottom: 30px; right: 30px; z-index: 9999;
+    background: rgba(255,255,255,0.95); padding: 15px; border-radius: 8px;
+    border: 1px solid #ccc; font-family: sans-serif; font-size: 12px;
+    box-shadow: 0 0 10px rgba(0,0,0,0.2);
+">
+    <b>Network Legend</b><br>
+    <div style="margin-top:5px"><i class="fa fa-industry" style="color:darkred"></i> Supplier</div>
+    <div><i class="fa fa-cogs" style="color:orange"></i> Manufacturer</div>
+    <div><i class="fa fa-cubes" style="color:blue"></i> Distributor</div>
+    <div><i class="fa fa-gas-pump" style="color:green"></i> Customer</div>
+    <div><i class="fa fa-bolt" style="color:black"></i> Emergency Source</div>
+    <div><i class="fa fa-times-circle" style="color:red"></i> <b>FAILURE POINT</b></div>
+    <hr style="margin:5px 0;">
+    <div><span style="color:#3388ff; font-weight:bold; font-size:14px;">──</span> Pipeline</div>
+    <div><span style="color:#ff7800; font-weight:bold; font-size:14px;">- -</span> Rail</div>
+    <div><span style="color:#28a745; font-weight:bold; font-size:14px;">──</span> Ship</div>
+    <div><span style="color:#d63384; font-weight:bold; font-size:14px;">·····</span> <b>New/Emergency Route</b></div>
+</div>
+
+<script>
+    // 1. SCENARIO DESCRIPTIONS
+    var descData = {
+        'normal': {t: 'Normal Operations', c: '#28a745', bg: '#f0f9ff', d: 'Standard routing optimization active. All nodes operational.'},
+        'supplier_fail': {t: 'Supplier Failure (Suncor)', c: '#dc3545', bg: '#fff5f5', d: 'Suncor Offline.<br><b>Action:</b> Disconnect Suncor lines.<br><b>Mitigation:</b> Activate Rail import from North Dakota Spot Market.'},
+        'mfg_fail': {t: 'Manufacturer Outage (Irving)', c: '#dc3545', bg: '#fff5f5', d: 'Irving Strike.<br><b>Action:</b> Cut Eastern distribution lines.<br><b>Mitigation:</b> Reverse flow import from New York Harbor.'},
+        'demand_stop': {t: 'Demand Shock (Pearson)', c: '#dc3545', bg: '#fff5f5', d: 'Airport Closed.<br><b>Action:</b> Stop Jet Fuel Pipeline.<br><b>Mitigation:</b> Divert surplus to Hamilton Storage.'}
+    };
+
+    // 2. LAYER MAPPING (Python injects IDs here)
+    var layerIds = {"normal": "feature_group_cf315de562561b921ea08940e302b701", "supplier_fail": "feature_group_8a84dad5952481d3ec13439d1473e898", "mfg_fail": "feature_group_613220b43f4125a1aae231feb366f57f", "demand_stop": "feature_group_107f52ca87bfc14f7494243a2ef626d9"};
+
+    function switchLayer() {
+        var sel = document.getElementById('scenarioSel').value;
+        var info = descData[sel];
+        
+        // Update Info Box
+        var box = document.getElementById('descBox');
+        box.style.borderLeft = '5px solid ' + info.c;
+        box.style.background = info.bg;
+        box.innerHTML = '<b>' + info.t + '</b><br>' + info.d;
+
+        // Toggle Layers
+        var map = null;
+        for(var k in window) { if (window[k] instanceof L.Map) { map = window[k]; break; } }
+        
+        if(map) {
+            // Loop through all defined layers
+            for (var key in layerIds) {
+                var layerId = layerIds[key];
+                // We have to find the actual layer object in the map's internal storage or global vars
+                // Folium puts them in variables, but also adds them to the map.
+                // We can filter map._layers or use the variable logic.
+                
+                // ROBUST METHOD:
+                // We can't easily grab the layer object by ID string in Leaflet without iterating.
+                map.eachLayer(function(layer) {
+                    // Check if this layer matches one of our scenarios
+                    // We check if the layer has an ID we recognize, or if it is a FeatureGroup
+                    // Note: Folium FeatureGroups don't expose their ID easily in the public API
+                    // BUT, we can just clear ALL overlays and re-add the right one if we had the object.
+                });
+            }
+            
+            // SIMPLER METHOD FOR FOLIUM HTML OUTPUT:
+            // Folium generates variables named like `feature_group_...`
+            // We can iterate the window object to find them if we matched names.
+            
+            // Alternative: We manually trigger the click on the hidden LayerControl? No.
+            
+            // ACTUAL WORKING METHOD:
+            // We will Iterate the `layerIds` object.
+            for (var key in layerIds) {
+                var lg = window[layerIds[key]]; // Access the global variable created by Folium
+                if (lg) {
+                    if (key === sel) {
+                        map.addLayer(lg);
+                    } else {
+                        map.removeLayer(lg);
+                    }
+                }
+            }
+        }
+    }
+</script>
+    
+            <div class="folium-map" id="map_8339c8e3699c3891bf05bdb9b22f5dee" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_8339c8e3699c3891bf05bdb9b22f5dee = L.map(
+                "map_8339c8e3699c3891bf05bdb9b22f5dee",
+                {
+                    center: [50.0, -95.0],
+                    crs: L.CRS.EPSG3857,
+                    ...{
+  "zoom": 4,
+  "zoomControl": true,
+  "preferCanvas": false,
+}
+
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_77c0bddd698b0a2d86615996d7c26742 = L.tileLayer(
+                "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+                {
+  "minZoom": 0,
+  "maxZoom": 20,
+  "maxNativeZoom": 20,
+  "noWrap": false,
+  "attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors \u0026copy; \u003ca href=\"https://carto.com/attributions\"\u003eCARTO\u003c/a\u003e",
+  "subdomains": "abcd",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_77c0bddd698b0a2d86615996d7c26742.addTo(map_8339c8e3699c3891bf05bdb9b22f5dee);
+        
+    
+            var feature_group_cf315de562561b921ea08940e302b701 = L.featureGroup(
+                {
+}
+            );
+        
+    
+            var marker_2fe66d120b65dbab125ac55f25f59c52 = L.marker(
+                [56.991, -111.474],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_baad91d003eab1c860c2a401ff7fbedf = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "fire",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_f07488776c52ff658de033d5290cfb3b = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_4bcaa0775b7d46de47e5a03cf64ec815 = $(`<div id="html_4bcaa0775b7d46de47e5a03cf64ec815" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Suncor Oil Sands</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">14.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$3.5B</td></tr>             </table>         </div>         </div>`)[0];
+                popup_f07488776c52ff658de033d5290cfb3b.setContent(html_4bcaa0775b7d46de47e5a03cf64ec815);
+            
+        
+
+        marker_2fe66d120b65dbab125ac55f25f59c52.bindPopup(popup_f07488776c52ff658de033d5290cfb3b)
+        ;
+
+        
+    
+    
+            marker_2fe66d120b65dbab125ac55f25f59c52.bindTooltip(
+                `<div>
+                     Suncor Oil Sands
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_2fe66d120b65dbab125ac55f25f59c52.setIcon(icon_baad91d003eab1c860c2a401ff7fbedf);
+            
+    
+            var marker_287de03c305ef6352b9c56f689f691d0 = L.marker(
+                [57.339, -111.75],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_4958bd25a75e3d4343a5f39e337eb289 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "fire",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_6cbf1a10f00f4545d010582beb2889e7 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_d00c97721fdb8a35ac4dda1c51049222 = $(`<div id="html_d00c97721fdb8a35ac4dda1c51049222" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid darkred">CNRL Horizon</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">7.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$1.9B</td></tr>             </table>         </div>         </div>`)[0];
+                popup_6cbf1a10f00f4545d010582beb2889e7.setContent(html_d00c97721fdb8a35ac4dda1c51049222);
+            
+        
+
+        marker_287de03c305ef6352b9c56f689f691d0.bindPopup(popup_6cbf1a10f00f4545d010582beb2889e7)
+        ;
+
+        
+    
+    
+            marker_287de03c305ef6352b9c56f689f691d0.bindTooltip(
+                `<div>
+                     CNRL Horizon
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_287de03c305ef6352b9c56f689f691d0.setIcon(icon_4958bd25a75e3d4343a5f39e337eb289);
+            
+    
+            var marker_6e3c9c2274387558fdcc7a43841245a9 = L.marker(
+                [53.774, -113.25],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_587d30188f4e6c24761bd4778e97fe7e = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_58b521fcbab91437c46424fb9b4dbc6b = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_5fd5d8f3b4014fd566f5c3cdfdfed429 = $(`<div id="html_5fd5d8f3b4014fd566f5c3cdfdfed429" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Shell Scotford</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">6.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$750M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_58b521fcbab91437c46424fb9b4dbc6b.setContent(html_5fd5d8f3b4014fd566f5c3cdfdfed429);
+            
+        
+
+        marker_6e3c9c2274387558fdcc7a43841245a9.bindPopup(popup_58b521fcbab91437c46424fb9b4dbc6b)
+        ;
+
+        
+    
+    
+            marker_6e3c9c2274387558fdcc7a43841245a9.bindTooltip(
+                `<div>
+                     Shell Scotford
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_6e3c9c2274387558fdcc7a43841245a9.setIcon(icon_587d30188f4e6c24761bd4778e97fe7e);
+            
+    
+            var marker_f7eb47d6b0c3d59045182d38987fad5b = L.marker(
+                [42.94, -82.42],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_61bfa178c08db6533d2ef45553cdc729 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_5518fd5b311820ac4d5874d9512e2813 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_99c8735a3467a486f88d395e5738998a = $(`<div id="html_99c8735a3467a486f88d395e5738998a" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Imperial Sarnia</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">6.0M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$680M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_5518fd5b311820ac4d5874d9512e2813.setContent(html_99c8735a3467a486f88d395e5738998a);
+            
+        
+
+        marker_f7eb47d6b0c3d59045182d38987fad5b.bindPopup(popup_5518fd5b311820ac4d5874d9512e2813)
+        ;
+
+        
+    
+    
+            marker_f7eb47d6b0c3d59045182d38987fad5b.bindTooltip(
+                `<div>
+                     Imperial Sarnia
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_f7eb47d6b0c3d59045182d38987fad5b.setIcon(icon_61bfa178c08db6533d2ef45553cdc729);
+            
+    
+            var marker_098ded4e840931cef591f3df75306fb7 = L.marker(
+                [45.28, -66.02],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_7d1b02807f313760f7e4b988923b2a37 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_52e2a6c4c14c75c5e71337fde80f9259 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_75bced78dc46cef384fcf64107f4e63e = $(`<div id="html_75bced78dc46cef384fcf64107f4e63e" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Irving Saint John</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">5.0M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$590M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_52e2a6c4c14c75c5e71337fde80f9259.setContent(html_75bced78dc46cef384fcf64107f4e63e);
+            
+        
+
+        marker_098ded4e840931cef591f3df75306fb7.bindPopup(popup_52e2a6c4c14c75c5e71337fde80f9259)
+        ;
+
+        
+    
+    
+            marker_098ded4e840931cef591f3df75306fb7.bindTooltip(
+                `<div>
+                     Irving Saint John
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_098ded4e840931cef591f3df75306fb7.setIcon(icon_7d1b02807f313760f7e4b988923b2a37);
+            
+    
+            var marker_d2a8b39e42f0ba7b0695330c0d40bd2d = L.marker(
+                [53.53, -113.35],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_1013aa65548359c062849cff40e5eebd = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_a9491e6163a129a00cc0496f4d70559e = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_ae87f79bf27dcf393c85b4ff3918401b = $(`<div id="html_ae87f79bf27dcf393c85b4ff3918401b" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Edmonton Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">8.7M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$120M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_a9491e6163a129a00cc0496f4d70559e.setContent(html_ae87f79bf27dcf393c85b4ff3918401b);
+            
+        
+
+        marker_d2a8b39e42f0ba7b0695330c0d40bd2d.bindPopup(popup_a9491e6163a129a00cc0496f4d70559e)
+        ;
+
+        
+    
+    
+            marker_d2a8b39e42f0ba7b0695330c0d40bd2d.bindTooltip(
+                `<div>
+                     Edmonton Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_d2a8b39e42f0ba7b0695330c0d40bd2d.setIcon(icon_1013aa65548359c062849cff40e5eebd);
+            
+    
+            var marker_1e0d16eb7bfe4e1063a5afc9fb4053e9 = L.marker(
+                [43.65, -79.38],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_5bf20a87914aff04ed49f354ee181eff = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_28498a8cdf2da54e975792c5a8c1c171 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_8b220cb6b4b53927a31c7112fb177111 = $(`<div id="html_8b220cb6b4b53927a31c7112fb177111" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Toronto Fuel Hub</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">4.7M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$85M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_28498a8cdf2da54e975792c5a8c1c171.setContent(html_8b220cb6b4b53927a31c7112fb177111);
+            
+        
+
+        marker_1e0d16eb7bfe4e1063a5afc9fb4053e9.bindPopup(popup_28498a8cdf2da54e975792c5a8c1c171)
+        ;
+
+        
+    
+    
+            marker_1e0d16eb7bfe4e1063a5afc9fb4053e9.bindTooltip(
+                `<div>
+                     Toronto Fuel Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_1e0d16eb7bfe4e1063a5afc9fb4053e9.setIcon(icon_5bf20a87914aff04ed49f354ee181eff);
+            
+    
+            var marker_de90f50b5b50cebda618fb4184ffd258 = L.marker(
+                [43.467, -79.687],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_c3e8db70083972d32c5bfcd80c73d661 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_ab727fdf58aeb3436e4011b32c1e27b2 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_600ece40104f2f065f5b73e7367c8618 = $(`<div id="html_600ece40104f2f065f5b73e7367c8618" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Oakville Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.8M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$45M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_ab727fdf58aeb3436e4011b32c1e27b2.setContent(html_600ece40104f2f065f5b73e7367c8618);
+            
+        
+
+        marker_de90f50b5b50cebda618fb4184ffd258.bindPopup(popup_ab727fdf58aeb3436e4011b32c1e27b2)
+        ;
+
+        
+    
+    
+            marker_de90f50b5b50cebda618fb4184ffd258.bindTooltip(
+                `<div>
+                     Oakville Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_de90f50b5b50cebda618fb4184ffd258.setIcon(icon_c3e8db70083972d32c5bfcd80c73d661);
+            
+    
+            var marker_fea2b40efe4dadf4ce40dda43ca58c05 = L.marker(
+                [49.282, -123.12],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_031f3d103d2cea61ebcaa5402ee7744f = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "gas-pump",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_335aa00b7bee32151d22ada77888090b = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_3c771e089fd266fbe357fc2ebb2e872c = $(`<div id="html_3c771e089fd266fbe357fc2ebb2e872c" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Vancouver Retail</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.5B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_335aa00b7bee32151d22ada77888090b.setContent(html_3c771e089fd266fbe357fc2ebb2e872c);
+            
+        
+
+        marker_fea2b40efe4dadf4ce40dda43ca58c05.bindPopup(popup_335aa00b7bee32151d22ada77888090b)
+        ;
+
+        
+    
+    
+            marker_fea2b40efe4dadf4ce40dda43ca58c05.bindTooltip(
+                `<div>
+                     Vancouver Retail
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_fea2b40efe4dadf4ce40dda43ca58c05.setIcon(icon_031f3d103d2cea61ebcaa5402ee7744f);
+            
+    
+            var marker_db1dab799b087113395658abbe0011ad = L.marker(
+                [43.677, -79.624],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_5baae35a11061c1a1d2091227a14deb3 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "plane",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_ca5ddb1d9c7f246efcf1d9ddad981504 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_84027b2e0105ed45793cf24dcef81225 = $(`<div id="html_84027b2e0105ed45793cf24dcef81225" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Pearson Airport</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">1.8M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.4B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_ca5ddb1d9c7f246efcf1d9ddad981504.setContent(html_84027b2e0105ed45793cf24dcef81225);
+            
+        
+
+        marker_db1dab799b087113395658abbe0011ad.bindPopup(popup_ca5ddb1d9c7f246efcf1d9ddad981504)
+        ;
+
+        
+    
+    
+            marker_db1dab799b087113395658abbe0011ad.bindTooltip(
+                `<div>
+                     Pearson Airport
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_db1dab799b087113395658abbe0011ad.setIcon(icon_5baae35a11061c1a1d2091227a14deb3);
+            
+    
+            var marker_6829216b00cfa2a28e912dab91a2534b = L.marker(
+                [41.878, -87.629],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_b3f73023cd8a64ea1687fa412d0a3b71 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "city",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_504005342ee3eb79b533b620ddc51fea = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_0ebe1102b273a4b2dac6dadd294938d4 = $(`<div id="html_0ebe1102b273a4b2dac6dadd294938d4" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Chicago Hub</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.8B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_504005342ee3eb79b533b620ddc51fea.setContent(html_0ebe1102b273a4b2dac6dadd294938d4);
+            
+        
+
+        marker_6829216b00cfa2a28e912dab91a2534b.bindPopup(popup_504005342ee3eb79b533b620ddc51fea)
+        ;
+
+        
+    
+    
+            marker_6829216b00cfa2a28e912dab91a2534b.bindTooltip(
+                `<div>
+                     Chicago Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_6829216b00cfa2a28e912dab91a2534b.setIcon(icon_b3f73023cd8a64ea1687fa412d0a3b71);
+            
+    
+            var marker_63acae8e83bad4c4c1d80ab014b16856 = L.marker(
+                [40.735, -74.172],
+                {
+}
+            ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            var icon_ed4cf004bc3c9a55edaf3ef0e0bb8e7e = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "city",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_740942d76c425abd89b6abc1fc6a622a = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_b393c4163eeb8170d41d683a5834a3d5 = $(`<div id="html_b393c4163eeb8170d41d683a5834a3d5" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">New York Harbor</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">1.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$1.4B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_740942d76c425abd89b6abc1fc6a622a.setContent(html_b393c4163eeb8170d41d683a5834a3d5);
+            
+        
+
+        marker_63acae8e83bad4c4c1d80ab014b16856.bindPopup(popup_740942d76c425abd89b6abc1fc6a622a)
+        ;
+
+        
+    
+    
+            marker_63acae8e83bad4c4c1d80ab014b16856.bindTooltip(
+                `<div>
+                     New York Harbor
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_63acae8e83bad4c4c1d80ab014b16856.setIcon(icon_ed4cf004bc3c9a55edaf3ef0e0bb8e7e);
+            
+    
+            ant_path_70a648ada287bfc01e37f7cd3f8591e4 = L.polyline.antPath(
+              [[56.991, -111.474], [53.774, -113.25]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_70a648ada287bfc01e37f7cd3f8591e4.bindTooltip(
+                `<div>
+                     Pipeline: Suncor_Oil_Sands -> Shell_Scotford
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_dc1d9a9c899a3339badbccce0bd8032a = L.polyline.antPath(
+              [[57.339, -111.75], [42.94, -82.42]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_dc1d9a9c899a3339badbccce0bd8032a.bindTooltip(
+                `<div>
+                     Pipeline: CNRL_Horizon -> Imperial_Sarnia
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_22a252af7af8048f101c1a20628d0eae = L.polyline.antPath(
+              [[56.991, -111.474], [45.28, -66.02]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_22a252af7af8048f101c1a20628d0eae.bindTooltip(
+                `<div>
+                     Rail_Ship: Suncor_Oil_Sands -> Irving_Saint_John
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_0831854c81e2eac83668472242a2468c = L.polyline.antPath(
+              [[53.774, -113.25], [53.53, -113.35]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_0831854c81e2eac83668472242a2468c.bindTooltip(
+                `<div>
+                     Pipeline: Shell_Scotford -> Edmonton_Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_db162bc7a3e3f4ca1d6a8602fde0a96b = L.polyline.antPath(
+              [[42.94, -82.42], [43.65, -79.38]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_db162bc7a3e3f4ca1d6a8602fde0a96b.bindTooltip(
+                `<div>
+                     Pipeline: Imperial_Sarnia -> Toronto_Fuel_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_9590a6745a942bd757e341953c873ad7 = L.polyline.antPath(
+              [[42.94, -82.42], [43.467, -79.687]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_9590a6745a942bd757e341953c873ad7.bindTooltip(
+                `<div>
+                     Pipeline: Imperial_Sarnia -> Oakville_Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_a800d5b5e0c2f637b49f0e7598d61804 = L.polyline.antPath(
+              [[45.28, -66.02], [43.65, -79.38]],
+              {
+  "stroke": true,
+  "color": "#28a745",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#28a745",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_a800d5b5e0c2f637b49f0e7598d61804.bindTooltip(
+                `<div>
+                     Ship: Irving_Saint_John -> Toronto_Fuel_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_a8a99ffaaa6af7dd110b9bfae8a41ebf = L.polyline.antPath(
+              [[53.53, -113.35], [49.282, -123.12]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_a8a99ffaaa6af7dd110b9bfae8a41ebf.bindTooltip(
+                `<div>
+                     Pipeline: Edmonton_Terminal -> Vancouver_Retail
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_0dea16976469cd1c04a2689dba443d84 = L.polyline.antPath(
+              [[43.65, -79.38], [43.677, -79.624]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_0dea16976469cd1c04a2689dba443d84.bindTooltip(
+                `<div>
+                     Pipeline: Toronto_Fuel_Hub -> Pearson_Airport
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_aa30f1a8013b05e527827d97a22ff0b8 = L.polyline.antPath(
+              [[43.467, -79.687], [41.878, -87.629]],
+              {
+  "stroke": true,
+  "color": "#ff7800",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "10,10",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#ff7800",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_aa30f1a8013b05e527827d97a22ff0b8.bindTooltip(
+                `<div>
+                     Rail: Oakville_Terminal -> Chicago_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_d001354e8811afe8dbeb19775c7efb50 = L.polyline.antPath(
+              [[43.65, -79.38], [40.735, -74.172]],
+              {
+  "stroke": true,
+  "color": "#ff7800",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "10,10",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#ff7800",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_cf315de562561b921ea08940e302b701);
+        
+    
+            ant_path_d001354e8811afe8dbeb19775c7efb50.bindTooltip(
+                `<div>
+                     Rail: Toronto_Fuel_Hub -> New_York_Harbor
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            feature_group_cf315de562561b921ea08940e302b701.addTo(map_8339c8e3699c3891bf05bdb9b22f5dee);
+        
+    
+            var feature_group_8a84dad5952481d3ec13439d1473e898 = L.featureGroup(
+                {
+}
+            );
+        
+    
+            var marker_3c0d17b095bfe95b24d04b4aef04edf9 = L.marker(
+                [56.991, -111.474],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var div_icon_c6b137dae66f0c443b9be767a37b4d5e = L.divIcon({
+  "html": "\n                \u003cdiv style=\"\n                    font-size:40px; color:red; text-shadow:0 0 10px black;\n                    display:flex; justify-content:center; align-items:center;\n                \"\u003e\n                    \u003ci class=\"fa fa-times-circle\"\u003e\u003c/i\u003e\n                \u003c/div\u003e\n            ",
+  "className": "empty",
+});
+        
+    
+            marker_3c0d17b095bfe95b24d04b4aef04edf9.bindTooltip(
+                `<div>
+                     FAILURE: Suncor Oil Sands
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_3c0d17b095bfe95b24d04b4aef04edf9.setIcon(div_icon_c6b137dae66f0c443b9be767a37b4d5e);
+            
+    
+            var marker_2c100e05158c55a8fb3971755f13b219 = L.marker(
+                [57.339, -111.75],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_bd38d90cbd9efc5670feb3e103c8276e = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "fire",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_31d7c57687fc6e494ad0e3cdb23b5464 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_d8e26772ad879149cc8d3338c1e0d81d = $(`<div id="html_d8e26772ad879149cc8d3338c1e0d81d" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid darkred">CNRL Horizon</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">7.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$1.9B</td></tr>             </table>         </div>         </div>`)[0];
+                popup_31d7c57687fc6e494ad0e3cdb23b5464.setContent(html_d8e26772ad879149cc8d3338c1e0d81d);
+            
+        
+
+        marker_2c100e05158c55a8fb3971755f13b219.bindPopup(popup_31d7c57687fc6e494ad0e3cdb23b5464)
+        ;
+
+        
+    
+    
+            marker_2c100e05158c55a8fb3971755f13b219.bindTooltip(
+                `<div>
+                     CNRL Horizon
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_2c100e05158c55a8fb3971755f13b219.setIcon(icon_bd38d90cbd9efc5670feb3e103c8276e);
+            
+    
+            var marker_705461d7a72dc86f172c3b23ab1e972d = L.marker(
+                [47.551, -101.002],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_08eeb0a2536805ea7ecca34a4bd2e416 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "black",
+  "iconColor": "white",
+  "icon": "bolt",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_5e0227ce7219f42082412a4945a3bcf3 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_986c154d489817925984d853c8303239 = $(`<div id="html_986c154d489817925984d853c8303239" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid black">North Dakota Spot</h4>             <p style="margin:5px 0; font-size:12px;">Emergency Source</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">Emergency</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">Spot Price</td></tr>             </table>         </div>         </div>`)[0];
+                popup_5e0227ce7219f42082412a4945a3bcf3.setContent(html_986c154d489817925984d853c8303239);
+            
+        
+
+        marker_705461d7a72dc86f172c3b23ab1e972d.bindPopup(popup_5e0227ce7219f42082412a4945a3bcf3)
+        ;
+
+        
+    
+    
+            marker_705461d7a72dc86f172c3b23ab1e972d.bindTooltip(
+                `<div>
+                     North Dakota Spot
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_705461d7a72dc86f172c3b23ab1e972d.setIcon(icon_08eeb0a2536805ea7ecca34a4bd2e416);
+            
+    
+            var marker_f0537f17a7ec3874a355701ffa21bc87 = L.marker(
+                [53.774, -113.25],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_b5b35f912cfe5762d46eb553ea45b18b = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_c32e2995e2fa46813014c7856994a289 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_4ef2a695e13e2a574181fc320504382f = $(`<div id="html_4ef2a695e13e2a574181fc320504382f" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Shell Scotford</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">6.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$750M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_c32e2995e2fa46813014c7856994a289.setContent(html_4ef2a695e13e2a574181fc320504382f);
+            
+        
+
+        marker_f0537f17a7ec3874a355701ffa21bc87.bindPopup(popup_c32e2995e2fa46813014c7856994a289)
+        ;
+
+        
+    
+    
+            marker_f0537f17a7ec3874a355701ffa21bc87.bindTooltip(
+                `<div>
+                     Shell Scotford
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_f0537f17a7ec3874a355701ffa21bc87.setIcon(icon_b5b35f912cfe5762d46eb553ea45b18b);
+            
+    
+            var marker_dacc337ec017b5f562f0a3ec10ad25ca = L.marker(
+                [42.94, -82.42],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_dabb8c103f8fd8be05ef79056cd3a04f = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_a89473aaaf9d7673a4b90d4f51cf8cae = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_158b3f6c5a370b1f34d9c9943f63a481 = $(`<div id="html_158b3f6c5a370b1f34d9c9943f63a481" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Imperial Sarnia</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">6.0M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$680M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_a89473aaaf9d7673a4b90d4f51cf8cae.setContent(html_158b3f6c5a370b1f34d9c9943f63a481);
+            
+        
+
+        marker_dacc337ec017b5f562f0a3ec10ad25ca.bindPopup(popup_a89473aaaf9d7673a4b90d4f51cf8cae)
+        ;
+
+        
+    
+    
+            marker_dacc337ec017b5f562f0a3ec10ad25ca.bindTooltip(
+                `<div>
+                     Imperial Sarnia
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_dacc337ec017b5f562f0a3ec10ad25ca.setIcon(icon_dabb8c103f8fd8be05ef79056cd3a04f);
+            
+    
+            var marker_b9ef75c8bc05b0715d7ded808a87e84f = L.marker(
+                [45.28, -66.02],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_794d1032f9385fb185e5806abff0179f = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_b8f5514f7be65330d5fd6448b9cc0667 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_966baaaa9c19d692385f7c95e4c82f2a = $(`<div id="html_966baaaa9c19d692385f7c95e4c82f2a" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Irving Saint John</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">5.0M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$590M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_b8f5514f7be65330d5fd6448b9cc0667.setContent(html_966baaaa9c19d692385f7c95e4c82f2a);
+            
+        
+
+        marker_b9ef75c8bc05b0715d7ded808a87e84f.bindPopup(popup_b8f5514f7be65330d5fd6448b9cc0667)
+        ;
+
+        
+    
+    
+            marker_b9ef75c8bc05b0715d7ded808a87e84f.bindTooltip(
+                `<div>
+                     Irving Saint John
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_b9ef75c8bc05b0715d7ded808a87e84f.setIcon(icon_794d1032f9385fb185e5806abff0179f);
+            
+    
+            var marker_4cc83375f57dac0e0a535b2741137864 = L.marker(
+                [53.53, -113.35],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_78d5a5e0a247891e3d8679aec3c735dc = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_051a35745511297f4f99e24f86d87b70 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_c89a6b3357a6882088ee3989eca7d3b2 = $(`<div id="html_c89a6b3357a6882088ee3989eca7d3b2" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Edmonton Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">8.7M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$120M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_051a35745511297f4f99e24f86d87b70.setContent(html_c89a6b3357a6882088ee3989eca7d3b2);
+            
+        
+
+        marker_4cc83375f57dac0e0a535b2741137864.bindPopup(popup_051a35745511297f4f99e24f86d87b70)
+        ;
+
+        
+    
+    
+            marker_4cc83375f57dac0e0a535b2741137864.bindTooltip(
+                `<div>
+                     Edmonton Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_4cc83375f57dac0e0a535b2741137864.setIcon(icon_78d5a5e0a247891e3d8679aec3c735dc);
+            
+    
+            var marker_62971471a0bf12de3766f150960d5120 = L.marker(
+                [43.65, -79.38],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_38bf87f61a058add63cfded920cb4027 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_c64b464eadd6ced9231aa6abda41bbaf = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_13b24c4374b7b2c0cc1dd1f0c14edb0e = $(`<div id="html_13b24c4374b7b2c0cc1dd1f0c14edb0e" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Toronto Fuel Hub</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">4.7M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$85M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_c64b464eadd6ced9231aa6abda41bbaf.setContent(html_13b24c4374b7b2c0cc1dd1f0c14edb0e);
+            
+        
+
+        marker_62971471a0bf12de3766f150960d5120.bindPopup(popup_c64b464eadd6ced9231aa6abda41bbaf)
+        ;
+
+        
+    
+    
+            marker_62971471a0bf12de3766f150960d5120.bindTooltip(
+                `<div>
+                     Toronto Fuel Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_62971471a0bf12de3766f150960d5120.setIcon(icon_38bf87f61a058add63cfded920cb4027);
+            
+    
+            var marker_ebb721f5d68bd261255cf09c4d27db97 = L.marker(
+                [43.467, -79.687],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_ec3b49c2fe9b8388242f57f8aad0a0a7 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_f61432b91247bac96880a8c80705bd25 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_f065aa1560e9cb3a5e0daea122f22dbb = $(`<div id="html_f065aa1560e9cb3a5e0daea122f22dbb" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Oakville Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.8M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$45M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_f61432b91247bac96880a8c80705bd25.setContent(html_f065aa1560e9cb3a5e0daea122f22dbb);
+            
+        
+
+        marker_ebb721f5d68bd261255cf09c4d27db97.bindPopup(popup_f61432b91247bac96880a8c80705bd25)
+        ;
+
+        
+    
+    
+            marker_ebb721f5d68bd261255cf09c4d27db97.bindTooltip(
+                `<div>
+                     Oakville Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_ebb721f5d68bd261255cf09c4d27db97.setIcon(icon_ec3b49c2fe9b8388242f57f8aad0a0a7);
+            
+    
+            var marker_9a38fe1a2b29d047cebccdb727154c91 = L.marker(
+                [49.282, -123.12],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_a41e868339281089b5395ba766051d4f = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "gas-pump",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_c766f7a29e547e95009869f914ce92f1 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_7c3b0e239ea9f32340758c642f9656cb = $(`<div id="html_7c3b0e239ea9f32340758c642f9656cb" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Vancouver Retail</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.5B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_c766f7a29e547e95009869f914ce92f1.setContent(html_7c3b0e239ea9f32340758c642f9656cb);
+            
+        
+
+        marker_9a38fe1a2b29d047cebccdb727154c91.bindPopup(popup_c766f7a29e547e95009869f914ce92f1)
+        ;
+
+        
+    
+    
+            marker_9a38fe1a2b29d047cebccdb727154c91.bindTooltip(
+                `<div>
+                     Vancouver Retail
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_9a38fe1a2b29d047cebccdb727154c91.setIcon(icon_a41e868339281089b5395ba766051d4f);
+            
+    
+            var marker_cbfdf17a6a2f058ef6cb6e552f4efef9 = L.marker(
+                [43.677, -79.624],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_33a8829d0d66cd818e81f5c597a0c02c = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "plane",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_5ae8bb128d1a382ece8ac929454283d9 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_fb322b7fbcc87e9e22e7752771831751 = $(`<div id="html_fb322b7fbcc87e9e22e7752771831751" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Pearson Airport</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">1.8M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.4B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_5ae8bb128d1a382ece8ac929454283d9.setContent(html_fb322b7fbcc87e9e22e7752771831751);
+            
+        
+
+        marker_cbfdf17a6a2f058ef6cb6e552f4efef9.bindPopup(popup_5ae8bb128d1a382ece8ac929454283d9)
+        ;
+
+        
+    
+    
+            marker_cbfdf17a6a2f058ef6cb6e552f4efef9.bindTooltip(
+                `<div>
+                     Pearson Airport
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_cbfdf17a6a2f058ef6cb6e552f4efef9.setIcon(icon_33a8829d0d66cd818e81f5c597a0c02c);
+            
+    
+            var marker_08d4dc35482a028f733dadd4c6adb90c = L.marker(
+                [41.878, -87.629],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_caa082909676dfbba3d01644e1f2b7e3 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "city",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_06468632cde123adfc83d2ac35dec0fa = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_abb84a9783d3c3c4d241e25cc317face = $(`<div id="html_abb84a9783d3c3c4d241e25cc317face" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Chicago Hub</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.8B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_06468632cde123adfc83d2ac35dec0fa.setContent(html_abb84a9783d3c3c4d241e25cc317face);
+            
+        
+
+        marker_08d4dc35482a028f733dadd4c6adb90c.bindPopup(popup_06468632cde123adfc83d2ac35dec0fa)
+        ;
+
+        
+    
+    
+            marker_08d4dc35482a028f733dadd4c6adb90c.bindTooltip(
+                `<div>
+                     Chicago Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_08d4dc35482a028f733dadd4c6adb90c.setIcon(icon_caa082909676dfbba3d01644e1f2b7e3);
+            
+    
+            var marker_00ed830037aeaddb193d2171685d4265 = L.marker(
+                [40.735, -74.172],
+                {
+}
+            ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            var icon_4ac3ece4408400ae325a5755adec7280 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "city",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_2b9a2a91aa82f606f0dc86fb50c98df8 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_cef82ab7bcfbde97a7ca8d8edb8d14a2 = $(`<div id="html_cef82ab7bcfbde97a7ca8d8edb8d14a2" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">New York Harbor</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">1.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$1.4B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_2b9a2a91aa82f606f0dc86fb50c98df8.setContent(html_cef82ab7bcfbde97a7ca8d8edb8d14a2);
+            
+        
+
+        marker_00ed830037aeaddb193d2171685d4265.bindPopup(popup_2b9a2a91aa82f606f0dc86fb50c98df8)
+        ;
+
+        
+    
+    
+            marker_00ed830037aeaddb193d2171685d4265.bindTooltip(
+                `<div>
+                     New York Harbor
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_00ed830037aeaddb193d2171685d4265.setIcon(icon_4ac3ece4408400ae325a5755adec7280);
+            
+    
+            ant_path_dfaec2af7ffc95a629d8b60e8fb0c2b3 = L.polyline.antPath(
+              [[57.339, -111.75], [42.94, -82.42]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            ant_path_dfaec2af7ffc95a629d8b60e8fb0c2b3.bindTooltip(
+                `<div>
+                     Pipeline: CNRL_Horizon -> Imperial_Sarnia
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_a6aaa1384869707d09dea7955ed19502 = L.polyline.antPath(
+              [[47.551, -101.002], [53.53, -113.35]],
+              {
+  "stroke": true,
+  "color": "#d63384",
+  "weight": 6,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "5,5",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#d63384",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            ant_path_a6aaa1384869707d09dea7955ed19502.bindTooltip(
+                `<div>
+                     Emergency_Rail: North_Dakota_Spot -> Edmonton_Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_f51e3fd79f873bf841882e23099634a5 = L.polyline.antPath(
+              [[53.774, -113.25], [53.53, -113.35]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            ant_path_f51e3fd79f873bf841882e23099634a5.bindTooltip(
+                `<div>
+                     Pipeline: Shell_Scotford -> Edmonton_Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_5c564be38ce7a4d765295149fc1673c3 = L.polyline.antPath(
+              [[42.94, -82.42], [43.65, -79.38]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            ant_path_5c564be38ce7a4d765295149fc1673c3.bindTooltip(
+                `<div>
+                     Pipeline: Imperial_Sarnia -> Toronto_Fuel_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_41c85e791d99ce3fb593e5f5f7372277 = L.polyline.antPath(
+              [[42.94, -82.42], [43.467, -79.687]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            ant_path_41c85e791d99ce3fb593e5f5f7372277.bindTooltip(
+                `<div>
+                     Pipeline: Imperial_Sarnia -> Oakville_Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_f85d0a4c56a473c010bee46715a5e7cc = L.polyline.antPath(
+              [[53.53, -113.35], [49.282, -123.12]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            ant_path_f85d0a4c56a473c010bee46715a5e7cc.bindTooltip(
+                `<div>
+                     Pipeline: Edmonton_Terminal -> Vancouver_Retail
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_283dce6489a423451ac7913989296a9b = L.polyline.antPath(
+              [[43.65, -79.38], [43.677, -79.624]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            ant_path_283dce6489a423451ac7913989296a9b.bindTooltip(
+                `<div>
+                     Pipeline: Toronto_Fuel_Hub -> Pearson_Airport
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_4969cbf78b8845e7c3f5b3299bfdb6ff = L.polyline.antPath(
+              [[43.467, -79.687], [41.878, -87.629]],
+              {
+  "stroke": true,
+  "color": "#ff7800",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "10,10",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#ff7800",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            ant_path_4969cbf78b8845e7c3f5b3299bfdb6ff.bindTooltip(
+                `<div>
+                     Rail: Oakville_Terminal -> Chicago_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_167b6f6d7641a8fc1382b5da44316d34 = L.polyline.antPath(
+              [[43.65, -79.38], [40.735, -74.172]],
+              {
+  "stroke": true,
+  "color": "#ff7800",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "10,10",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#ff7800",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8a84dad5952481d3ec13439d1473e898);
+        
+    
+            ant_path_167b6f6d7641a8fc1382b5da44316d34.bindTooltip(
+                `<div>
+                     Rail: Toronto_Fuel_Hub -> New_York_Harbor
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var feature_group_613220b43f4125a1aae231feb366f57f = L.featureGroup(
+                {
+}
+            );
+        
+    
+            var marker_ff8ce82a154f7c960635e9c60570cc28 = L.marker(
+                [56.991, -111.474],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_0ab0ad7b9c1a21f927066bd5e9e2d0c8 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "fire",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_f86378fc558369e93421e2f49a21e60e = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_22328810d4640ea1b206433680e9c3d0 = $(`<div id="html_22328810d4640ea1b206433680e9c3d0" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Suncor Oil Sands</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">14.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$3.5B</td></tr>             </table>         </div>         </div>`)[0];
+                popup_f86378fc558369e93421e2f49a21e60e.setContent(html_22328810d4640ea1b206433680e9c3d0);
+            
+        
+
+        marker_ff8ce82a154f7c960635e9c60570cc28.bindPopup(popup_f86378fc558369e93421e2f49a21e60e)
+        ;
+
+        
+    
+    
+            marker_ff8ce82a154f7c960635e9c60570cc28.bindTooltip(
+                `<div>
+                     Suncor Oil Sands
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_ff8ce82a154f7c960635e9c60570cc28.setIcon(icon_0ab0ad7b9c1a21f927066bd5e9e2d0c8);
+            
+    
+            var marker_3587bea7d6eb0e20aa7558e4b56d1ce3 = L.marker(
+                [57.339, -111.75],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_72f4bdbac43a3dc34e1b3bc2dd71ed87 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "fire",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_ec92bcdd7e04e15c4bbc9a578e3d501e = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_d9df080cf1923d4d07689696a2789aed = $(`<div id="html_d9df080cf1923d4d07689696a2789aed" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid darkred">CNRL Horizon</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">7.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$1.9B</td></tr>             </table>         </div>         </div>`)[0];
+                popup_ec92bcdd7e04e15c4bbc9a578e3d501e.setContent(html_d9df080cf1923d4d07689696a2789aed);
+            
+        
+
+        marker_3587bea7d6eb0e20aa7558e4b56d1ce3.bindPopup(popup_ec92bcdd7e04e15c4bbc9a578e3d501e)
+        ;
+
+        
+    
+    
+            marker_3587bea7d6eb0e20aa7558e4b56d1ce3.bindTooltip(
+                `<div>
+                     CNRL Horizon
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_3587bea7d6eb0e20aa7558e4b56d1ce3.setIcon(icon_72f4bdbac43a3dc34e1b3bc2dd71ed87);
+            
+    
+            var marker_0f5d988ee973aad6106b794279b2972a = L.marker(
+                [53.774, -113.25],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_8a0d86040ef891400ac9d72a3ce801c5 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_8592fa9252ba7b681542ac2081dd2fa2 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_4f95d17e0f220febe48a6ffb6a45613e = $(`<div id="html_4f95d17e0f220febe48a6ffb6a45613e" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Shell Scotford</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">6.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$750M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_8592fa9252ba7b681542ac2081dd2fa2.setContent(html_4f95d17e0f220febe48a6ffb6a45613e);
+            
+        
+
+        marker_0f5d988ee973aad6106b794279b2972a.bindPopup(popup_8592fa9252ba7b681542ac2081dd2fa2)
+        ;
+
+        
+    
+    
+            marker_0f5d988ee973aad6106b794279b2972a.bindTooltip(
+                `<div>
+                     Shell Scotford
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_0f5d988ee973aad6106b794279b2972a.setIcon(icon_8a0d86040ef891400ac9d72a3ce801c5);
+            
+    
+            var marker_08c0d14e131c124821cfda6d20455332 = L.marker(
+                [42.94, -82.42],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_16caa3943ad8c7daf2647b7ef51bcc3e = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_0439ca594ce0b44e5310ef353bbf1326 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_3e9ddf3ae314f83cafc15f58d9e03ec2 = $(`<div id="html_3e9ddf3ae314f83cafc15f58d9e03ec2" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Imperial Sarnia</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">6.0M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$680M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_0439ca594ce0b44e5310ef353bbf1326.setContent(html_3e9ddf3ae314f83cafc15f58d9e03ec2);
+            
+        
+
+        marker_08c0d14e131c124821cfda6d20455332.bindPopup(popup_0439ca594ce0b44e5310ef353bbf1326)
+        ;
+
+        
+    
+    
+            marker_08c0d14e131c124821cfda6d20455332.bindTooltip(
+                `<div>
+                     Imperial Sarnia
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_08c0d14e131c124821cfda6d20455332.setIcon(icon_16caa3943ad8c7daf2647b7ef51bcc3e);
+            
+    
+            var marker_6ea548b98044f524967971c1b171d242 = L.marker(
+                [45.28, -66.02],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var div_icon_ef14f41d3e1ecdc807da16bf0502fe88 = L.divIcon({
+  "html": "\n                \u003cdiv style=\"\n                    font-size:40px; color:red; text-shadow:0 0 10px black;\n                    display:flex; justify-content:center; align-items:center;\n                \"\u003e\n                    \u003ci class=\"fa fa-times-circle\"\u003e\u003c/i\u003e\n                \u003c/div\u003e\n            ",
+  "className": "empty",
+});
+        
+    
+            marker_6ea548b98044f524967971c1b171d242.bindTooltip(
+                `<div>
+                     FAILURE: Irving Saint John
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_6ea548b98044f524967971c1b171d242.setIcon(div_icon_ef14f41d3e1ecdc807da16bf0502fe88);
+            
+    
+            var marker_24e0fb56995adaa271ba03e4d6a773e1 = L.marker(
+                [53.53, -113.35],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_5ab577c7258db496d22a2f4da4c005d9 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_3c8a58c73aca18e3f7a306954515124d = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_bbe61c001a44e6abc909ef14aa3b4025 = $(`<div id="html_bbe61c001a44e6abc909ef14aa3b4025" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Edmonton Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">8.7M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$120M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_3c8a58c73aca18e3f7a306954515124d.setContent(html_bbe61c001a44e6abc909ef14aa3b4025);
+            
+        
+
+        marker_24e0fb56995adaa271ba03e4d6a773e1.bindPopup(popup_3c8a58c73aca18e3f7a306954515124d)
+        ;
+
+        
+    
+    
+            marker_24e0fb56995adaa271ba03e4d6a773e1.bindTooltip(
+                `<div>
+                     Edmonton Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_24e0fb56995adaa271ba03e4d6a773e1.setIcon(icon_5ab577c7258db496d22a2f4da4c005d9);
+            
+    
+            var marker_d54890b811c252be5f655bc1f3746a8b = L.marker(
+                [43.65, -79.38],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_c1068dbf4f6436327fc5e237b5a14dba = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_000a1930b4a7f295f208e11a6f1feee8 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_e548394b7d49cedd7bdf6d800f0a6102 = $(`<div id="html_e548394b7d49cedd7bdf6d800f0a6102" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Toronto Fuel Hub</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">4.7M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$85M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_000a1930b4a7f295f208e11a6f1feee8.setContent(html_e548394b7d49cedd7bdf6d800f0a6102);
+            
+        
+
+        marker_d54890b811c252be5f655bc1f3746a8b.bindPopup(popup_000a1930b4a7f295f208e11a6f1feee8)
+        ;
+
+        
+    
+    
+            marker_d54890b811c252be5f655bc1f3746a8b.bindTooltip(
+                `<div>
+                     Toronto Fuel Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_d54890b811c252be5f655bc1f3746a8b.setIcon(icon_c1068dbf4f6436327fc5e237b5a14dba);
+            
+    
+            var marker_3e516b30387d1a5e50e27cdfffa26aff = L.marker(
+                [43.467, -79.687],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_69b4ea6027ac436e43b909771e43864b = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_8879fe5f30691e92a90faa3d8fcc270c = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_93e65e8f1ff714ee90225664467ecae1 = $(`<div id="html_93e65e8f1ff714ee90225664467ecae1" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Oakville Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.8M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$45M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_8879fe5f30691e92a90faa3d8fcc270c.setContent(html_93e65e8f1ff714ee90225664467ecae1);
+            
+        
+
+        marker_3e516b30387d1a5e50e27cdfffa26aff.bindPopup(popup_8879fe5f30691e92a90faa3d8fcc270c)
+        ;
+
+        
+    
+    
+            marker_3e516b30387d1a5e50e27cdfffa26aff.bindTooltip(
+                `<div>
+                     Oakville Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_3e516b30387d1a5e50e27cdfffa26aff.setIcon(icon_69b4ea6027ac436e43b909771e43864b);
+            
+    
+            var marker_bfbeea0e100063168a573e93c69c5e6b = L.marker(
+                [49.282, -123.12],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_2efc0f293978e5ef033ed4decb86f74d = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "gas-pump",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_a4ba417bd96c23a350b858c854ebdcac = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_aacc037d2511ffe6bdb78674defd47b9 = $(`<div id="html_aacc037d2511ffe6bdb78674defd47b9" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Vancouver Retail</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.5B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_a4ba417bd96c23a350b858c854ebdcac.setContent(html_aacc037d2511ffe6bdb78674defd47b9);
+            
+        
+
+        marker_bfbeea0e100063168a573e93c69c5e6b.bindPopup(popup_a4ba417bd96c23a350b858c854ebdcac)
+        ;
+
+        
+    
+    
+            marker_bfbeea0e100063168a573e93c69c5e6b.bindTooltip(
+                `<div>
+                     Vancouver Retail
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_bfbeea0e100063168a573e93c69c5e6b.setIcon(icon_2efc0f293978e5ef033ed4decb86f74d);
+            
+    
+            var marker_316bdd4f66c6b0df0eb52c4c3f172acf = L.marker(
+                [43.677, -79.624],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_e907a687a565f702b6230871e4aa80fb = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "plane",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_50c108426d4785b18864e0dd21f05ae3 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_770b42b085ec13c508c7ff55137a6935 = $(`<div id="html_770b42b085ec13c508c7ff55137a6935" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Pearson Airport</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">1.8M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.4B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_50c108426d4785b18864e0dd21f05ae3.setContent(html_770b42b085ec13c508c7ff55137a6935);
+            
+        
+
+        marker_316bdd4f66c6b0df0eb52c4c3f172acf.bindPopup(popup_50c108426d4785b18864e0dd21f05ae3)
+        ;
+
+        
+    
+    
+            marker_316bdd4f66c6b0df0eb52c4c3f172acf.bindTooltip(
+                `<div>
+                     Pearson Airport
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_316bdd4f66c6b0df0eb52c4c3f172acf.setIcon(icon_e907a687a565f702b6230871e4aa80fb);
+            
+    
+            var marker_8d02f7b1bed06a161efd5bdd001f4670 = L.marker(
+                [41.878, -87.629],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_01737f0c6a3bef7143c7eef3e46d233e = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "city",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_a13fb3969826ee0fe7c530e1335c8102 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_cc5d668164b06556747e295783236263 = $(`<div id="html_cc5d668164b06556747e295783236263" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Chicago Hub</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.8B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_a13fb3969826ee0fe7c530e1335c8102.setContent(html_cc5d668164b06556747e295783236263);
+            
+        
+
+        marker_8d02f7b1bed06a161efd5bdd001f4670.bindPopup(popup_a13fb3969826ee0fe7c530e1335c8102)
+        ;
+
+        
+    
+    
+            marker_8d02f7b1bed06a161efd5bdd001f4670.bindTooltip(
+                `<div>
+                     Chicago Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_8d02f7b1bed06a161efd5bdd001f4670.setIcon(icon_01737f0c6a3bef7143c7eef3e46d233e);
+            
+    
+            var marker_e6781cec6cb24b590a3b98e0f40b4f6d = L.marker(
+                [40.735, -74.172],
+                {
+}
+            ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            var icon_01dc1bf6808cca63ebf9f6efca1b9655 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "city",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_df2231d1f468c01220e8223f380d765c = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_bd470f72313e0a82619ca1c6722d78c0 = $(`<div id="html_bd470f72313e0a82619ca1c6722d78c0" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">New York Harbor</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">1.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$1.4B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_df2231d1f468c01220e8223f380d765c.setContent(html_bd470f72313e0a82619ca1c6722d78c0);
+            
+        
+
+        marker_e6781cec6cb24b590a3b98e0f40b4f6d.bindPopup(popup_df2231d1f468c01220e8223f380d765c)
+        ;
+
+        
+    
+    
+            marker_e6781cec6cb24b590a3b98e0f40b4f6d.bindTooltip(
+                `<div>
+                     New York Harbor
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_e6781cec6cb24b590a3b98e0f40b4f6d.setIcon(icon_01dc1bf6808cca63ebf9f6efca1b9655);
+            
+    
+            ant_path_7e2a9cfdb5197c5a0c4045da63f21df2 = L.polyline.antPath(
+              [[56.991, -111.474], [53.774, -113.25]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            ant_path_7e2a9cfdb5197c5a0c4045da63f21df2.bindTooltip(
+                `<div>
+                     Pipeline: Suncor_Oil_Sands -> Shell_Scotford
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_c4be7d29a03aafb49b2dc624a78e431e = L.polyline.antPath(
+              [[57.339, -111.75], [42.94, -82.42]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            ant_path_c4be7d29a03aafb49b2dc624a78e431e.bindTooltip(
+                `<div>
+                     Pipeline: CNRL_Horizon -> Imperial_Sarnia
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_1502feb62bcbfbdb08758a3ce67bc75d = L.polyline.antPath(
+              [[53.774, -113.25], [53.53, -113.35]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            ant_path_1502feb62bcbfbdb08758a3ce67bc75d.bindTooltip(
+                `<div>
+                     Pipeline: Shell_Scotford -> Edmonton_Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_90a38470f26158999bf592b3fd9d5237 = L.polyline.antPath(
+              [[42.94, -82.42], [43.65, -79.38]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            ant_path_90a38470f26158999bf592b3fd9d5237.bindTooltip(
+                `<div>
+                     Pipeline: Imperial_Sarnia -> Toronto_Fuel_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_cf4be7fc592122f2c7b0feb3835bce80 = L.polyline.antPath(
+              [[42.94, -82.42], [43.467, -79.687]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            ant_path_cf4be7fc592122f2c7b0feb3835bce80.bindTooltip(
+                `<div>
+                     Pipeline: Imperial_Sarnia -> Oakville_Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_f63bc1dc3f17b778b5212c9f91398fb9 = L.polyline.antPath(
+              [[40.735, -74.172], [43.65, -79.38]],
+              {
+  "stroke": true,
+  "color": "#d63384",
+  "weight": 6,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "5,5",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#d63384",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            ant_path_f63bc1dc3f17b778b5212c9f91398fb9.bindTooltip(
+                `<div>
+                     Emergency_Rail: New_York_Harbor -> Toronto_Fuel_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_95e274f2e5246a7c3268a53fbf62ae4b = L.polyline.antPath(
+              [[53.53, -113.35], [49.282, -123.12]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            ant_path_95e274f2e5246a7c3268a53fbf62ae4b.bindTooltip(
+                `<div>
+                     Pipeline: Edmonton_Terminal -> Vancouver_Retail
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_9755ea13e1450565f76d92fc27a0d98a = L.polyline.antPath(
+              [[43.65, -79.38], [43.677, -79.624]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            ant_path_9755ea13e1450565f76d92fc27a0d98a.bindTooltip(
+                `<div>
+                     Pipeline: Toronto_Fuel_Hub -> Pearson_Airport
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_86fd404ade44ccd355f2b2c23ad0038d = L.polyline.antPath(
+              [[43.467, -79.687], [41.878, -87.629]],
+              {
+  "stroke": true,
+  "color": "#ff7800",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "10,10",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#ff7800",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_613220b43f4125a1aae231feb366f57f);
+        
+    
+            ant_path_86fd404ade44ccd355f2b2c23ad0038d.bindTooltip(
+                `<div>
+                     Rail: Oakville_Terminal -> Chicago_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var feature_group_107f52ca87bfc14f7494243a2ef626d9 = L.featureGroup(
+                {
+}
+            );
+        
+    
+            var marker_50b0254e2991887df7782f663b5523ef = L.marker(
+                [56.991, -111.474],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_232f446f1596a69af77be06be0ae3b91 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "fire",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_2be0e3e35f673fe1d86df56c77cda778 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_df9def269ef3feefc0934037a3c16eab = $(`<div id="html_df9def269ef3feefc0934037a3c16eab" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Suncor Oil Sands</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">14.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$3.5B</td></tr>             </table>         </div>         </div>`)[0];
+                popup_2be0e3e35f673fe1d86df56c77cda778.setContent(html_df9def269ef3feefc0934037a3c16eab);
+            
+        
+
+        marker_50b0254e2991887df7782f663b5523ef.bindPopup(popup_2be0e3e35f673fe1d86df56c77cda778)
+        ;
+
+        
+    
+    
+            marker_50b0254e2991887df7782f663b5523ef.bindTooltip(
+                `<div>
+                     Suncor Oil Sands
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_50b0254e2991887df7782f663b5523ef.setIcon(icon_232f446f1596a69af77be06be0ae3b91);
+            
+    
+            var marker_c91dcdf0ad78d0f829138b94b708ecc0 = L.marker(
+                [57.339, -111.75],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_62c29d86f4d157c1fedf10afde761b80 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "fire",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_0b1d494d82aa3a8c995d6b13b7aa6c3f = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_ba8b9dc0c437fe5d07b712fad7de0b1f = $(`<div id="html_ba8b9dc0c437fe5d07b712fad7de0b1f" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid darkred">CNRL Horizon</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">7.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$1.9B</td></tr>             </table>         </div>         </div>`)[0];
+                popup_0b1d494d82aa3a8c995d6b13b7aa6c3f.setContent(html_ba8b9dc0c437fe5d07b712fad7de0b1f);
+            
+        
+
+        marker_c91dcdf0ad78d0f829138b94b708ecc0.bindPopup(popup_0b1d494d82aa3a8c995d6b13b7aa6c3f)
+        ;
+
+        
+    
+    
+            marker_c91dcdf0ad78d0f829138b94b708ecc0.bindTooltip(
+                `<div>
+                     CNRL Horizon
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_c91dcdf0ad78d0f829138b94b708ecc0.setIcon(icon_62c29d86f4d157c1fedf10afde761b80);
+            
+    
+            var marker_6da35a56012bd40867b52c7759cdc130 = L.marker(
+                [53.774, -113.25],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_3638e764e94b802af4d5845da530b3b4 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_ea7f10d6fd8d20329454f58bccc720fd = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_e37bc3387aa65b96b86b5d71763742ad = $(`<div id="html_e37bc3387aa65b96b86b5d71763742ad" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Shell Scotford</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">6.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$750M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_ea7f10d6fd8d20329454f58bccc720fd.setContent(html_e37bc3387aa65b96b86b5d71763742ad);
+            
+        
+
+        marker_6da35a56012bd40867b52c7759cdc130.bindPopup(popup_ea7f10d6fd8d20329454f58bccc720fd)
+        ;
+
+        
+    
+    
+            marker_6da35a56012bd40867b52c7759cdc130.bindTooltip(
+                `<div>
+                     Shell Scotford
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_6da35a56012bd40867b52c7759cdc130.setIcon(icon_3638e764e94b802af4d5845da530b3b4);
+            
+    
+            var marker_f71e53c10fda8e6820c1236c764d6cbe = L.marker(
+                [42.94, -82.42],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_7439347d7a4324a57ad605a2c00a0b73 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_e998d110ba78460acb147c9126255155 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_b9dde3a990995d6a23a64de41b1762c9 = $(`<div id="html_b9dde3a990995d6a23a64de41b1762c9" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Imperial Sarnia</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">6.0M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$680M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_e998d110ba78460acb147c9126255155.setContent(html_b9dde3a990995d6a23a64de41b1762c9);
+            
+        
+
+        marker_f71e53c10fda8e6820c1236c764d6cbe.bindPopup(popup_e998d110ba78460acb147c9126255155)
+        ;
+
+        
+    
+    
+            marker_f71e53c10fda8e6820c1236c764d6cbe.bindTooltip(
+                `<div>
+                     Imperial Sarnia
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_f71e53c10fda8e6820c1236c764d6cbe.setIcon(icon_7439347d7a4324a57ad605a2c00a0b73);
+            
+    
+            var marker_a557212839eeef9e70d3406ce25c8fe2 = L.marker(
+                [45.28, -66.02],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_3b7552fe7d85bc575e51a84c6288c1a7 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "orange",
+  "iconColor": "white",
+  "icon": "cogs",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_b9075a09ebd10d4a37ac521bcf09c4d9 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_b701c32cd60a74d43b190576b4e6c2d4 = $(`<div id="html_b701c32cd60a74d43b190576b4e6c2d4" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid orange">Irving Saint John</h4>             <p style="margin:5px 0; font-size:12px;">Manufacturer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">5.0M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$590M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_b9075a09ebd10d4a37ac521bcf09c4d9.setContent(html_b701c32cd60a74d43b190576b4e6c2d4);
+            
+        
+
+        marker_a557212839eeef9e70d3406ce25c8fe2.bindPopup(popup_b9075a09ebd10d4a37ac521bcf09c4d9)
+        ;
+
+        
+    
+    
+            marker_a557212839eeef9e70d3406ce25c8fe2.bindTooltip(
+                `<div>
+                     Irving Saint John
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_a557212839eeef9e70d3406ce25c8fe2.setIcon(icon_3b7552fe7d85bc575e51a84c6288c1a7);
+            
+    
+            var marker_8779282b1763b49655387db70f39f62b = L.marker(
+                [53.53, -113.35],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_fddba1fbadaaf1aa0c908c0a678669cf = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_4a2a33c7d74cf424762e78577552aad1 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_ab23a99b13a21b052802df181665aff1 = $(`<div id="html_ab23a99b13a21b052802df181665aff1" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Edmonton Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">8.7M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$120M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_4a2a33c7d74cf424762e78577552aad1.setContent(html_ab23a99b13a21b052802df181665aff1);
+            
+        
+
+        marker_8779282b1763b49655387db70f39f62b.bindPopup(popup_4a2a33c7d74cf424762e78577552aad1)
+        ;
+
+        
+    
+    
+            marker_8779282b1763b49655387db70f39f62b.bindTooltip(
+                `<div>
+                     Edmonton Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_8779282b1763b49655387db70f39f62b.setIcon(icon_fddba1fbadaaf1aa0c908c0a678669cf);
+            
+    
+            var marker_995f62758f1dd30ea11c6253a89f3eef = L.marker(
+                [43.65, -79.38],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_a1980c0ccbe4c690928f35bc1ffdf216 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_1e49fd6680c287800ad4c41b5ee25d51 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_fc7792617a961a685c08a8a654b8a268 = $(`<div id="html_fc7792617a961a685c08a8a654b8a268" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Toronto Fuel Hub</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">4.7M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$85M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_1e49fd6680c287800ad4c41b5ee25d51.setContent(html_fc7792617a961a685c08a8a654b8a268);
+            
+        
+
+        marker_995f62758f1dd30ea11c6253a89f3eef.bindPopup(popup_1e49fd6680c287800ad4c41b5ee25d51)
+        ;
+
+        
+    
+    
+            marker_995f62758f1dd30ea11c6253a89f3eef.bindTooltip(
+                `<div>
+                     Toronto Fuel Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_995f62758f1dd30ea11c6253a89f3eef.setIcon(icon_a1980c0ccbe4c690928f35bc1ffdf216);
+            
+    
+            var marker_6b642e07d74f0ef8481e74a74ef68538 = L.marker(
+                [43.467, -79.687],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_9ebe34aa8ca9d702526cb8167df3cf42 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "cubes",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_2d9b43018b21aab2b4c84a943f7ada84 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_ab3289a1cbe30a405d9619c6800c9b84 = $(`<div id="html_ab3289a1cbe30a405d9619c6800c9b84" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid blue">Oakville Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.8M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$45M</td></tr>             </table>         </div>         </div>`)[0];
+                popup_2d9b43018b21aab2b4c84a943f7ada84.setContent(html_ab3289a1cbe30a405d9619c6800c9b84);
+            
+        
+
+        marker_6b642e07d74f0ef8481e74a74ef68538.bindPopup(popup_2d9b43018b21aab2b4c84a943f7ada84)
+        ;
+
+        
+    
+    
+            marker_6b642e07d74f0ef8481e74a74ef68538.bindTooltip(
+                `<div>
+                     Oakville Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_6b642e07d74f0ef8481e74a74ef68538.setIcon(icon_9ebe34aa8ca9d702526cb8167df3cf42);
+            
+    
+            var marker_c1e7770a795501a514b7a642b2f981ba = L.marker(
+                [43.255, -79.871],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_57833c588b17e6119e74ae31e97096c0 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "purple",
+  "iconColor": "white",
+  "icon": "warehouse",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_f4b0f60cb35ea9f62712646d8048c8cc = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_052bcfd113992329ebb5b3ef7c2a8236 = $(`<div id="html_052bcfd113992329ebb5b3ef7c2a8236" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid purple">Hamilton Overflow</h4>             <p style="margin:5px 0; font-size:12px;">Strategic Storage</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">Buffer</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$15M Lease</td></tr>             </table>         </div>         </div>`)[0];
+                popup_f4b0f60cb35ea9f62712646d8048c8cc.setContent(html_052bcfd113992329ebb5b3ef7c2a8236);
+            
+        
+
+        marker_c1e7770a795501a514b7a642b2f981ba.bindPopup(popup_f4b0f60cb35ea9f62712646d8048c8cc)
+        ;
+
+        
+    
+    
+            marker_c1e7770a795501a514b7a642b2f981ba.bindTooltip(
+                `<div>
+                     Hamilton Overflow
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_c1e7770a795501a514b7a642b2f981ba.setIcon(icon_57833c588b17e6119e74ae31e97096c0);
+            
+    
+            var marker_6547d0cd3e43303183b5aebd2a7a7478 = L.marker(
+                [49.282, -123.12],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_b7e327e02092c6c585f15a6ca5de8df3 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "gas-pump",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_d594d5cd07a9fae9490eca49b18ca227 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_664677fc192c383787a57a62245b66e9 = $(`<div id="html_664677fc192c383787a57a62245b66e9" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Vancouver Retail</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.5B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_d594d5cd07a9fae9490eca49b18ca227.setContent(html_664677fc192c383787a57a62245b66e9);
+            
+        
+
+        marker_6547d0cd3e43303183b5aebd2a7a7478.bindPopup(popup_d594d5cd07a9fae9490eca49b18ca227)
+        ;
+
+        
+    
+    
+            marker_6547d0cd3e43303183b5aebd2a7a7478.bindTooltip(
+                `<div>
+                     Vancouver Retail
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_6547d0cd3e43303183b5aebd2a7a7478.setIcon(icon_b7e327e02092c6c585f15a6ca5de8df3);
+            
+    
+            var marker_883c6cac3973c5bf00a66e5988ad47f3 = L.marker(
+                [43.677, -79.624],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var div_icon_751a5299dff9a07521b38800ae250ea0 = L.divIcon({
+  "html": "\n                \u003cdiv style=\"\n                    font-size:40px; color:red; text-shadow:0 0 10px black;\n                    display:flex; justify-content:center; align-items:center;\n                \"\u003e\n                    \u003ci class=\"fa fa-times-circle\"\u003e\u003c/i\u003e\n                \u003c/div\u003e\n            ",
+  "className": "empty",
+});
+        
+    
+            marker_883c6cac3973c5bf00a66e5988ad47f3.bindTooltip(
+                `<div>
+                     FAILURE: Pearson Airport
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_883c6cac3973c5bf00a66e5988ad47f3.setIcon(div_icon_751a5299dff9a07521b38800ae250ea0);
+            
+    
+            var marker_803fdf96d8161c5f7cf33ad33e975f5c = L.marker(
+                [41.878, -87.629],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_c25810482027bb1bb2ef92bda52ea44b = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "city",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_45dd473b6da5a25a7abbd1c9f91c1a5a = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_24f4171bca76b85906c342924c4c198b = $(`<div id="html_24f4171bca76b85906c342924c4c198b" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">Chicago Hub</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">2.5M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$2.8B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_45dd473b6da5a25a7abbd1c9f91c1a5a.setContent(html_24f4171bca76b85906c342924c4c198b);
+            
+        
+
+        marker_803fdf96d8161c5f7cf33ad33e975f5c.bindPopup(popup_45dd473b6da5a25a7abbd1c9f91c1a5a)
+        ;
+
+        
+    
+    
+            marker_803fdf96d8161c5f7cf33ad33e975f5c.bindTooltip(
+                `<div>
+                     Chicago Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_803fdf96d8161c5f7cf33ad33e975f5c.setIcon(icon_c25810482027bb1bb2ef92bda52ea44b);
+            
+    
+            var marker_4953997ae853e6c5355efd9ba0a469e0 = L.marker(
+                [40.735, -74.172],
+                {
+}
+            ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            var icon_ec86d5ee7951b1e89e2f9a1bdc7ff193 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "city",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_e88e86d7cad233886f791d77dcebec62 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_0771ddfb3ab8330fa4ac1ad43bb3d831 = $(`<div id="html_0771ddfb3ab8330fa4ac1ad43bb3d831" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:220px;">             <h4 style="margin:0; border-bottom:3px solid green">New York Harbor</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px; border-radius:4px;">                 <tr><td><b>Volume:</b></td><td align="right">1.2M m³</td></tr>                 <tr><td><b>Cost:</b></td><td align="right" style="color:green; font-weight:bold;">$1.4B (Rev)</td></tr>             </table>         </div>         </div>`)[0];
+                popup_e88e86d7cad233886f791d77dcebec62.setContent(html_0771ddfb3ab8330fa4ac1ad43bb3d831);
+            
+        
+
+        marker_4953997ae853e6c5355efd9ba0a469e0.bindPopup(popup_e88e86d7cad233886f791d77dcebec62)
+        ;
+
+        
+    
+    
+            marker_4953997ae853e6c5355efd9ba0a469e0.bindTooltip(
+                `<div>
+                     New York Harbor
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_4953997ae853e6c5355efd9ba0a469e0.setIcon(icon_ec86d5ee7951b1e89e2f9a1bdc7ff193);
+            
+    
+            ant_path_dc027176aa4d179a85c0a63e61586d95 = L.polyline.antPath(
+              [[56.991, -111.474], [53.774, -113.25]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_dc027176aa4d179a85c0a63e61586d95.bindTooltip(
+                `<div>
+                     Pipeline: Suncor_Oil_Sands -> Shell_Scotford
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_70a3c8136d47eadb3c2eee54b3f97ee6 = L.polyline.antPath(
+              [[57.339, -111.75], [42.94, -82.42]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_70a3c8136d47eadb3c2eee54b3f97ee6.bindTooltip(
+                `<div>
+                     Pipeline: CNRL_Horizon -> Imperial_Sarnia
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_554cc161567a2b9b97b772a509a491af = L.polyline.antPath(
+              [[56.991, -111.474], [45.28, -66.02]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_554cc161567a2b9b97b772a509a491af.bindTooltip(
+                `<div>
+                     Rail_Ship: Suncor_Oil_Sands -> Irving_Saint_John
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_88f2cddecabfba205a99837e0732612d = L.polyline.antPath(
+              [[53.774, -113.25], [53.53, -113.35]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_88f2cddecabfba205a99837e0732612d.bindTooltip(
+                `<div>
+                     Pipeline: Shell_Scotford -> Edmonton_Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_18dae67ca401c99b95ec5166a7671ac6 = L.polyline.antPath(
+              [[42.94, -82.42], [43.65, -79.38]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_18dae67ca401c99b95ec5166a7671ac6.bindTooltip(
+                `<div>
+                     Pipeline: Imperial_Sarnia -> Toronto_Fuel_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_a35edb70d3d8fa6265ded63d3d5d8389 = L.polyline.antPath(
+              [[42.94, -82.42], [43.467, -79.687]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_a35edb70d3d8fa6265ded63d3d5d8389.bindTooltip(
+                `<div>
+                     Pipeline: Imperial_Sarnia -> Oakville_Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_d696124ef0545f5e352d85a0cadc184a = L.polyline.antPath(
+              [[45.28, -66.02], [43.65, -79.38]],
+              {
+  "stroke": true,
+  "color": "#28a745",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#28a745",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_d696124ef0545f5e352d85a0cadc184a.bindTooltip(
+                `<div>
+                     Ship: Irving_Saint_John -> Toronto_Fuel_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_25d0662dd5bbcb7004cdeec3c1aca476 = L.polyline.antPath(
+              [[53.53, -113.35], [49.282, -123.12]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_25d0662dd5bbcb7004cdeec3c1aca476.bindTooltip(
+                `<div>
+                     Pipeline: Edmonton_Terminal -> Vancouver_Retail
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_c81401a69bcf9ad408a8b2c012bf4a5c = L.polyline.antPath(
+              [[43.65, -79.38], [43.255, -79.871]],
+              {
+  "stroke": true,
+  "color": "#d63384",
+  "weight": 6,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "5,5",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#d63384",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_c81401a69bcf9ad408a8b2c012bf4a5c.bindTooltip(
+                `<div>
+                     Emergency_Truck: Toronto_Fuel_Hub -> Hamilton_Storage
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_44a329656675327b804f15c52f5e2801 = L.polyline.antPath(
+              [[43.467, -79.687], [41.878, -87.629]],
+              {
+  "stroke": true,
+  "color": "#ff7800",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "10,10",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#ff7800",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_44a329656675327b804f15c52f5e2801.bindTooltip(
+                `<div>
+                     Rail: Oakville_Terminal -> Chicago_Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_f8858b3f0f1516ade4688b97bcf1f9ac = L.polyline.antPath(
+              [[43.65, -79.38], [40.735, -74.172]],
+              {
+  "stroke": true,
+  "color": "#ff7800",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "10,10",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#ff7800",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_107f52ca87bfc14f7494243a2ef626d9);
+        
+    
+            ant_path_f8858b3f0f1516ade4688b97bcf1f9ac.bindTooltip(
+                `<div>
+                     Rail: Toronto_Fuel_Hub -> New_York_Harbor
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+</script>
+</html>

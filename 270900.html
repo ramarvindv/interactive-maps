@@ -1,0 +1,3095 @@
+<!DOCTYPE html>
+<html>
+<head>
+    
+    <meta http-equiv="content-type" content="text/html; charset=UTF-8" />
+    <script src="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.js"></script>
+    <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/js/bootstrap.bundle.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.3/dist/leaflet.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.2/dist/css/bootstrap.min.css"/>
+    <link rel="stylesheet" href="https://netdna.bootstrapcdn.com/bootstrap/3.0.0/css/bootstrap-glyphicons.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fortawesome/fontawesome-free@6.2.0/css/all.min.css"/>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/Leaflet.awesome-markers/2.0.2/leaflet.awesome-markers.css"/>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/python-visualization/folium/folium/templates/leaflet.awesome.rotate.min.css"/>
+    
+            <meta name="viewport" content="width=device-width,
+                initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+            <style>
+                #map_3e3d693347184529d334fb36dce8b410 {
+                    position: relative;
+                    width: 100.0%;
+                    height: 100.0%;
+                    left: 0.0%;
+                    top: 0.0%;
+                }
+                .leaflet-container { font-size: 1rem; }
+            </style>
+
+            <style>html, body {
+                width: 100%;
+                height: 100%;
+                margin: 0;
+                padding: 0;
+            }
+            </style>
+
+            <style>#map {
+                position:absolute;
+                top:0;
+                bottom:0;
+                right:0;
+                left:0;
+                }
+            </style>
+
+            <script>
+                L_NO_TOUCH = false;
+                L_DISABLE_3D = false;
+            </script>
+
+        
+    <script src="https://cdn.jsdelivr.net/npm/leaflet-ant-path@1.1.2/dist/leaflet-ant-path.min.js"></script>
+</head>
+<body>
+    
+    
+<div style="position: fixed; top: 20px; right: 20px; z-index: 9999; background: white; padding: 15px; border-radius: 8px; width: 320px; box-shadow: 0 0 15px rgba(0,0,0,0.3); font-family: sans-serif;">
+    <h3 style="margin:0 0 10px 0; border-bottom:2px solid #333;">Crude Oil Risk Sim</h3>
+    <label style="font-weight:bold; color:#555;">SCENARIO:</label>
+    <select id="scenarioSel" onchange="switchLayer()" style="width:100%; padding:8px; margin-top:5px; border:2px solid #007bff; border-radius:4px;">
+        <option value="normal">1. Normal Operations</option>
+        <option value="supplier_fail">2. Risk: Supplier Fail (CNRL)</option>
+        <option value="dist_fail">3. Risk: Hub Outage (Hardisty)</option>
+        <option value="demand_stop">4. Risk: Demand Shock (Whiting)</option>
+    </select>
+    <div id="descBox" style="margin-top:15px; background:#f0f9ff; border-left:5px solid #28a745; padding:10px; font-size:13px;">
+        <b>Status:</b> Normal<br>Standard pipelines active.
+    </div>
+</div>
+<div style="position: fixed; bottom: 30px; right: 30px; z-index: 9999; background: rgba(255,255,255,0.95); padding: 15px; border-radius: 8px; border: 1px solid #ccc; font-family: sans-serif; font-size: 12px;">
+    <b>Legend</b><br>
+    <div><i class="fa fa-industry" style="color:darkred"></i> Supplier (Mine)</div>
+    <div><i class="fa fa-random" style="color:blue"></i> Distributor (Hub)</div>
+    <div><i class="fa fa-fire-extinguisher" style="color:green"></i> Customer (Refinery)</div>
+    <div><i class="fa fa-times-circle" style="color:red"></i> <b>FAILURE POINT</b></div>
+    <hr style="margin:5px 0;">
+    <div><span style="color:#3388ff; font-weight:bold;">──</span> Pipeline</div>
+    <div><span style="color:#ff7800; font-weight:bold;">- -</span> Rail</div>
+    <div><span style="color:#d63384; font-weight:bold;">·····</span> <b>Emergency Route</b></div>
+</div>
+<script>
+    var descData = {
+        'normal': {t: 'Normal Operations', c: '#28a745', bg: '#f0f9ff', d: 'Standard routing active.'},
+        'supplier_fail': {t: 'Supplier Failure (CNRL)', c: '#dc3545', bg: '#fff5f5', d: 'CNRL Fire.<br><b>Action:</b> Disconnect CNRL.<br><b>Mitigation:</b> Release Strategic Reserves.'},
+        'dist_fail': {t: 'Hub Outage (Hardisty)', c: '#dc3545', bg: '#fff5f5', d: 'Hardisty Locked.<br><b>Action:</b> Cut Hub connections.<br><b>Mitigation:</b> Rail Bypass via Edmonton.'},
+        'demand_stop': {t: 'Demand Shock (Whiting)', c: '#dc3545', bg: '#fff5f5', d: 'Refinery Shutdown.<br><b>Action:</b> Stop flow to Chicago.<br><b>Mitigation:</b> Divert to Cushing Storage.'}
+    };
+    var layerIds = {"normal": "feature_group_9e0f9f58e766b97fc856e8a97a6faa96", "supplier_fail": "feature_group_6e4e1e0db0b14843801f858ffc80fae5", "dist_fail": "feature_group_8f97e2d782fc7d4b05ce688cffa80681", "demand_stop": "feature_group_987a8151770197a0081bd4d7cfe99d9c"};
+    function switchLayer() {
+        var sel = document.getElementById('scenarioSel').value;
+        var info = descData[sel];
+        var box = document.getElementById('descBox');
+        box.style.borderLeft = '5px solid ' + info.c;
+        box.style.background = info.bg;
+        box.innerHTML = '<b>' + info.t + '</b><br>' + info.d;
+        var map = null;
+        for(var k in window) { if (window[k] instanceof L.Map) { map = window[k]; break; } }
+        if(map) {
+            for (var key in layerIds) {
+                var lg = window[layerIds[key]];
+                if (lg) { key === sel ? map.addLayer(lg) : map.removeLayer(lg); }
+            }
+        }
+    }
+</script>
+    
+            <div class="folium-map" id="map_3e3d693347184529d334fb36dce8b410" ></div>
+        
+</body>
+<script>
+    
+    
+            var map_3e3d693347184529d334fb36dce8b410 = L.map(
+                "map_3e3d693347184529d334fb36dce8b410",
+                {
+                    center: [48.0, -100.0],
+                    crs: L.CRS.EPSG3857,
+                    ...{
+  "zoom": 4,
+  "zoomControl": true,
+  "preferCanvas": false,
+}
+
+                }
+            );
+
+            
+
+        
+    
+            var tile_layer_c61c8ea71412f4ddd11c971da471638c = L.tileLayer(
+                "https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png",
+                {
+  "minZoom": 0,
+  "maxZoom": 20,
+  "maxNativeZoom": 20,
+  "noWrap": false,
+  "attribution": "\u0026copy; \u003ca href=\"https://www.openstreetmap.org/copyright\"\u003eOpenStreetMap\u003c/a\u003e contributors \u0026copy; \u003ca href=\"https://carto.com/attributions\"\u003eCARTO\u003c/a\u003e",
+  "subdomains": "abcd",
+  "detectRetina": false,
+  "tms": false,
+  "opacity": 1,
+}
+
+            );
+        
+    
+            tile_layer_c61c8ea71412f4ddd11c971da471638c.addTo(map_3e3d693347184529d334fb36dce8b410);
+        
+    
+            var feature_group_9e0f9f58e766b97fc856e8a97a6faa96 = L.featureGroup(
+                {
+}
+            );
+        
+    
+            var marker_ef7dafbe313a55d440c08c27241aba4b = L.marker(
+                [57.339, -111.75],
+                {
+}
+            ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            var icon_07921312166839c566f5ec2685f76fac = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_bde065da1ec7350b00d350e103c4e2dd = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_e51ca91934468ac1224479c72ca0b94a = $(`<div id="html_e51ca91934468ac1224479c72ca0b94a" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">CNRL Horizon</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">16.4M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$7.4B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_bde065da1ec7350b00d350e103c4e2dd.setContent(html_e51ca91934468ac1224479c72ca0b94a);
+            
+        
+
+        marker_ef7dafbe313a55d440c08c27241aba4b.bindPopup(popup_bde065da1ec7350b00d350e103c4e2dd)
+        ;
+
+        
+    
+    
+            marker_ef7dafbe313a55d440c08c27241aba4b.bindTooltip(
+                `<div>
+                     CNRL Horizon
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_ef7dafbe313a55d440c08c27241aba4b.setIcon(icon_07921312166839c566f5ec2685f76fac);
+            
+    
+            var marker_cc00f53f550a5ce72c93afdaaa759728 = L.marker(
+                [56.991, -111.474],
+                {
+}
+            ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            var icon_ed4850de91fc57546341caa5a1da6982 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_a5cd1d4f9392b725b5c54d6a52fef132 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_70984c4decea09f7f75f26d69923c082 = $(`<div id="html_70984c4decea09f7f75f26d69923c082" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Suncor Base Plant</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">13.8M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$6.2B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_a5cd1d4f9392b725b5c54d6a52fef132.setContent(html_70984c4decea09f7f75f26d69923c082);
+            
+        
+
+        marker_cc00f53f550a5ce72c93afdaaa759728.bindPopup(popup_a5cd1d4f9392b725b5c54d6a52fef132)
+        ;
+
+        
+    
+    
+            marker_cc00f53f550a5ce72c93afdaaa759728.bindTooltip(
+                `<div>
+                     Suncor Base Plant
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_cc00f53f550a5ce72c93afdaaa759728.setIcon(icon_ed4850de91fc57546341caa5a1da6982);
+            
+    
+            var marker_7b1bb34b1850f69e2c0d21b800068485 = L.marker(
+                [54.872, -110.638],
+                {
+}
+            ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            var icon_3e732d57fed47762f689a935a20dc4df = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_a90aa2fb29af661f71ec193d32a0d66b = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_1af6eb6848ed0efbe528626e49dda9d6 = $(`<div id="html_1af6eb6848ed0efbe528626e49dda9d6" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Cenovus Foster Creek</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">11.6M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$5.2B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_a90aa2fb29af661f71ec193d32a0d66b.setContent(html_1af6eb6848ed0efbe528626e49dda9d6);
+            
+        
+
+        marker_7b1bb34b1850f69e2c0d21b800068485.bindPopup(popup_a90aa2fb29af661f71ec193d32a0d66b)
+        ;
+
+        
+    
+    
+            marker_7b1bb34b1850f69e2c0d21b800068485.bindTooltip(
+                `<div>
+                     Cenovus Foster Creek
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_7b1bb34b1850f69e2c0d21b800068485.setIcon(icon_3e732d57fed47762f689a935a20dc4df);
+            
+    
+            var marker_04dfa90808bf0b29e7f2f1fe85fd7894 = L.marker(
+                [53.546, -113.49],
+                {
+}
+            ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            var icon_946572dcf51709085be9c0640eccaeef = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "random",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_abca84909842fc0f948635744a17441e = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_70f7d911ba4310a1bd9d2099341612f1 = $(`<div id="html_70f7d911ba4310a1bd9d2099341612f1" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Edmonton Hub</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">30.2M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$300M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_abca84909842fc0f948635744a17441e.setContent(html_70f7d911ba4310a1bd9d2099341612f1);
+            
+        
+
+        marker_04dfa90808bf0b29e7f2f1fe85fd7894.bindPopup(popup_abca84909842fc0f948635744a17441e)
+        ;
+
+        
+    
+    
+            marker_04dfa90808bf0b29e7f2f1fe85fd7894.bindTooltip(
+                `<div>
+                     Edmonton Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_04dfa90808bf0b29e7f2f1fe85fd7894.setIcon(icon_946572dcf51709085be9c0640eccaeef);
+            
+    
+            var marker_0c2830bce459a79c5faa0db85ae58162 = L.marker(
+                [52.675, -111.311],
+                {
+}
+            ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            var icon_e66dca5d63442481b2682cc4352d90c0 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "random",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_1e35fd8785fcb43b7d481c6749c95095 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_be510ff40a4a6470c3253862f52366f5 = $(`<div id="html_be510ff40a4a6470c3253862f52366f5" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Hardisty Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">50.0M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$500M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_1e35fd8785fcb43b7d481c6749c95095.setContent(html_be510ff40a4a6470c3253862f52366f5);
+            
+        
+
+        marker_0c2830bce459a79c5faa0db85ae58162.bindPopup(popup_1e35fd8785fcb43b7d481c6749c95095)
+        ;
+
+        
+    
+    
+            marker_0c2830bce459a79c5faa0db85ae58162.bindTooltip(
+                `<div>
+                     Hardisty Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_0c2830bce459a79c5faa0db85ae58162.setIcon(icon_e66dca5d63442481b2682cc4352d90c0);
+            
+    
+            var marker_70c006ebccb65ae181b100269c1d9ece = L.marker(
+                [49.282, -123.12],
+                {
+}
+            ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            var icon_5704955dbeceff1a5509b0ddc1c4416b = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "anchor",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_f71634f7e8ffcd8ae89788ae0bf34bd9 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_c8566a5afa35cca73f604e0fd5cf4c7b = $(`<div id="html_c8566a5afa35cca73f604e0fd5cf4c7b" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Westridge Marine Term</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">14.6M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$150M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_f71634f7e8ffcd8ae89788ae0bf34bd9.setContent(html_c8566a5afa35cca73f604e0fd5cf4c7b);
+            
+        
+
+        marker_70c006ebccb65ae181b100269c1d9ece.bindPopup(popup_f71634f7e8ffcd8ae89788ae0bf34bd9)
+        ;
+
+        
+    
+    
+            marker_70c006ebccb65ae181b100269c1d9ece.bindTooltip(
+                `<div>
+                     Westridge Marine Term
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_70c006ebccb65ae181b100269c1d9ece.setIcon(icon_5704955dbeceff1a5509b0ddc1c4416b);
+            
+    
+            var marker_3258b87271bf0e91754faaa98431bcf4 = L.marker(
+                [41.701, -87.491],
+                {
+}
+            ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            var icon_fe72db7c32d358a8bb73edeb30cca597 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_3e0f4e09e0913870009e81341dbb0db8 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_97b520843ccce01ee7c0dc7e849cfa07 = $(`<div id="html_97b520843ccce01ee7c0dc7e849cfa07" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">BP Whiting (Chicago)</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">23.7M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$7.1B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_3e0f4e09e0913870009e81341dbb0db8.setContent(html_97b520843ccce01ee7c0dc7e849cfa07);
+            
+        
+
+        marker_3258b87271bf0e91754faaa98431bcf4.bindPopup(popup_3e0f4e09e0913870009e81341dbb0db8)
+        ;
+
+        
+    
+    
+            marker_3258b87271bf0e91754faaa98431bcf4.bindTooltip(
+                `<div>
+                     BP Whiting (Chicago)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_3258b87271bf0e91754faaa98431bcf4.setIcon(icon_fe72db7c32d358a8bb73edeb30cca597);
+            
+    
+            var marker_7fc42d65c353a330d01a536fbe34cd29 = L.marker(
+                [29.743, -95.011],
+                {
+}
+            ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            var icon_7e99b15eed8c752cb57e46849ce7f285 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_81b1c2c02a09fbb92a920700cc93caf2 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_7b38ac8909aef9ca9ed716733a7cf61f = $(`<div id="html_7b38ac8909aef9ca9ed716733a7cf61f" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">Exxon Baytown (Gulf)</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">18.2M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$5.5B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_81b1c2c02a09fbb92a920700cc93caf2.setContent(html_7b38ac8909aef9ca9ed716733a7cf61f);
+            
+        
+
+        marker_7fc42d65c353a330d01a536fbe34cd29.bindPopup(popup_81b1c2c02a09fbb92a920700cc93caf2)
+        ;
+
+        
+    
+    
+            marker_7fc42d65c353a330d01a536fbe34cd29.bindTooltip(
+                `<div>
+                     Exxon Baytown (Gulf)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_7fc42d65c353a330d01a536fbe34cd29.setIcon(icon_7e99b15eed8c752cb57e46849ce7f285);
+            
+    
+            var marker_c7a3c7131be69587ba1c3fcb54b8c8b2 = L.marker(
+                [42.974, -82.406],
+                {
+}
+            ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            var icon_1b00bef44744559be6fd7f39afe2bc83 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_892ed58a9f98303ed9990ed88302bc9e = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_c2627146159fe51538e8b71804fce215 = $(`<div id="html_c2627146159fe51538e8b71804fce215" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">Sarnia Refinery</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">6.5M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$2.0B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_892ed58a9f98303ed9990ed88302bc9e.setContent(html_c2627146159fe51538e8b71804fce215);
+            
+        
+
+        marker_c7a3c7131be69587ba1c3fcb54b8c8b2.bindPopup(popup_892ed58a9f98303ed9990ed88302bc9e)
+        ;
+
+        
+    
+    
+            marker_c7a3c7131be69587ba1c3fcb54b8c8b2.bindTooltip(
+                `<div>
+                     Sarnia Refinery
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_c7a3c7131be69587ba1c3fcb54b8c8b2.setIcon(icon_1b00bef44744559be6fd7f39afe2bc83);
+            
+    
+            ant_path_449e083342f4c3bf98fc3d65c33660e6 = L.polyline.antPath(
+              [[57.339, -111.75], [53.546, -113.49]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            ant_path_449e083342f4c3bf98fc3d65c33660e6.bindTooltip(
+                `<div>
+                     Pipeline: SUP_CNRL -> DC_EDM_HUB
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_94c3f507018e9a3f58a724b7aa1bfecc = L.polyline.antPath(
+              [[56.991, -111.474], [53.546, -113.49]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            ant_path_94c3f507018e9a3f58a724b7aa1bfecc.bindTooltip(
+                `<div>
+                     Pipeline: SUP_SUNCOR -> DC_EDM_HUB
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_3e7b3b35d803c0f25e9e40a21446fc46 = L.polyline.antPath(
+              [[54.872, -110.638], [52.675, -111.311]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            ant_path_3e7b3b35d803c0f25e9e40a21446fc46.bindTooltip(
+                `<div>
+                     Pipeline: SUP_CENOVUS -> DC_HARDISTY
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_4f1ef1bdae066419019f8a2c23d475d2 = L.polyline.antPath(
+              [[53.546, -113.49], [52.675, -111.311]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            ant_path_4f1ef1bdae066419019f8a2c23d475d2.bindTooltip(
+                `<div>
+                     Pipeline: DC_EDM_HUB -> DC_HARDISTY
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_7b3472cfb736bdb2beda133fc981bfce = L.polyline.antPath(
+              [[53.546, -113.49], [49.282, -123.12]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            ant_path_7b3472cfb736bdb2beda133fc981bfce.bindTooltip(
+                `<div>
+                     Pipeline: DC_EDM_HUB -> DC_WESTRIDGE
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_803128f612a020086954e75ba9b2740b = L.polyline.antPath(
+              [[52.675, -111.311], [41.701, -87.491]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            ant_path_803128f612a020086954e75ba9b2740b.bindTooltip(
+                `<div>
+                     Pipeline: DC_HARDISTY -> CUST_WHITING
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_733767e5f7fa31dc324cc043d6c8c9a9 = L.polyline.antPath(
+              [[52.675, -111.311], [29.743, -95.011]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            ant_path_733767e5f7fa31dc324cc043d6c8c9a9.bindTooltip(
+                `<div>
+                     Pipeline: DC_HARDISTY -> CUST_BAYTOWN
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_54167f337e02b98cc5f15eb7f7a7bff7 = L.polyline.antPath(
+              [[52.675, -111.311], [42.974, -82.406]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_9e0f9f58e766b97fc856e8a97a6faa96);
+        
+    
+            ant_path_54167f337e02b98cc5f15eb7f7a7bff7.bindTooltip(
+                `<div>
+                     Pipeline: DC_HARDISTY -> CUST_SARNIA
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            feature_group_9e0f9f58e766b97fc856e8a97a6faa96.addTo(map_3e3d693347184529d334fb36dce8b410);
+        
+    
+            var feature_group_6e4e1e0db0b14843801f858ffc80fae5 = L.featureGroup(
+                {
+}
+            );
+        
+    
+            var marker_69d97cf3300cdd05bec97e67fafb376b = L.marker(
+                [57.339, -111.75],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var div_icon_631cef8d8ba3f9059263c97d320afbd7 = L.divIcon({
+  "html": "\u003cdiv style=\"font-size:40px; color:red; text-shadow:0 0 10px black; text-align:center;\"\u003e\u003ci class=\"fa fa-times-circle\"\u003e\u003c/i\u003e\u003c/div\u003e",
+  "className": "empty",
+});
+        
+    
+            marker_69d97cf3300cdd05bec97e67fafb376b.bindTooltip(
+                `<div>
+                     FAILURE: CNRL Horizon
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_69d97cf3300cdd05bec97e67fafb376b.setIcon(div_icon_631cef8d8ba3f9059263c97d320afbd7);
+            
+    
+            var marker_2703d4afda8d7bb818fd103eb0630dec = L.marker(
+                [56.991, -111.474],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var icon_7280543103af68367ea11f657d29b534 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_e821b92890436c3167bd58f5b6af7ebf = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_37d3bbeb15129624eaa619664a6c2359 = $(`<div id="html_37d3bbeb15129624eaa619664a6c2359" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Suncor Base Plant</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">13.8M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$6.2B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_e821b92890436c3167bd58f5b6af7ebf.setContent(html_37d3bbeb15129624eaa619664a6c2359);
+            
+        
+
+        marker_2703d4afda8d7bb818fd103eb0630dec.bindPopup(popup_e821b92890436c3167bd58f5b6af7ebf)
+        ;
+
+        
+    
+    
+            marker_2703d4afda8d7bb818fd103eb0630dec.bindTooltip(
+                `<div>
+                     Suncor Base Plant
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_2703d4afda8d7bb818fd103eb0630dec.setIcon(icon_7280543103af68367ea11f657d29b534);
+            
+    
+            var marker_c1ad833044aadf7b231527fa9f6b55c3 = L.marker(
+                [54.872, -110.638],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var icon_f8eb2684e4fd7f4c3f57ece60d955f06 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_53e247c4911aa838cb67dedfd30dea76 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_8b47eaa02edb91efb4540353dbac846c = $(`<div id="html_8b47eaa02edb91efb4540353dbac846c" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Cenovus Foster Creek</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">11.6M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$5.2B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_53e247c4911aa838cb67dedfd30dea76.setContent(html_8b47eaa02edb91efb4540353dbac846c);
+            
+        
+
+        marker_c1ad833044aadf7b231527fa9f6b55c3.bindPopup(popup_53e247c4911aa838cb67dedfd30dea76)
+        ;
+
+        
+    
+    
+            marker_c1ad833044aadf7b231527fa9f6b55c3.bindTooltip(
+                `<div>
+                     Cenovus Foster Creek
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_c1ad833044aadf7b231527fa9f6b55c3.setIcon(icon_f8eb2684e4fd7f4c3f57ece60d955f06);
+            
+    
+            var marker_b3c151c0686812d8eced02674ef21e79 = L.marker(
+                [53.6, -113.4],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var icon_36688b8ef04dfa34099218a278589fa1 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "black",
+  "iconColor": "white",
+  "icon": "shield",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_e31ace843d1cae6c7a4cf44ecaa21e5f = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_de475b2f688ea17408583997a07b0c71 = $(`<div id="html_de475b2f688ea17408583997a07b0c71" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid black">Govt Strategic Reserve</h4>             <p style="margin:5px 0; font-size:12px;">Emergency Source</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">Emergency</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">Govt Release</td></tr>             </table>         </div>         </div>`)[0];
+                popup_e31ace843d1cae6c7a4cf44ecaa21e5f.setContent(html_de475b2f688ea17408583997a07b0c71);
+            
+        
+
+        marker_b3c151c0686812d8eced02674ef21e79.bindPopup(popup_e31ace843d1cae6c7a4cf44ecaa21e5f)
+        ;
+
+        
+    
+    
+            marker_b3c151c0686812d8eced02674ef21e79.bindTooltip(
+                `<div>
+                     Govt Strategic Reserve
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_b3c151c0686812d8eced02674ef21e79.setIcon(icon_36688b8ef04dfa34099218a278589fa1);
+            
+    
+            var marker_3f3bf8d66d8b9f46fcd1f27bde856e84 = L.marker(
+                [53.546, -113.49],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var icon_f9059d9c8a4d7c3f9bbdbe0bffbda305 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "random",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_bdb382fe719b895288936f520a03b892 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_59bba225068311e1ac3887bde1686ecf = $(`<div id="html_59bba225068311e1ac3887bde1686ecf" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Edmonton Hub</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">30.2M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$300M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_bdb382fe719b895288936f520a03b892.setContent(html_59bba225068311e1ac3887bde1686ecf);
+            
+        
+
+        marker_3f3bf8d66d8b9f46fcd1f27bde856e84.bindPopup(popup_bdb382fe719b895288936f520a03b892)
+        ;
+
+        
+    
+    
+            marker_3f3bf8d66d8b9f46fcd1f27bde856e84.bindTooltip(
+                `<div>
+                     Edmonton Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_3f3bf8d66d8b9f46fcd1f27bde856e84.setIcon(icon_f9059d9c8a4d7c3f9bbdbe0bffbda305);
+            
+    
+            var marker_6eeb8f343be35ca00ee3ca4b4dad628b = L.marker(
+                [52.675, -111.311],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var icon_a593bd0812422c76f10e4bd83531e8e3 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "random",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_31cbe8495b21387dc87a421a64bc0fb7 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_b1e16b7abc951954846905f501bb5805 = $(`<div id="html_b1e16b7abc951954846905f501bb5805" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Hardisty Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">50.0M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$500M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_31cbe8495b21387dc87a421a64bc0fb7.setContent(html_b1e16b7abc951954846905f501bb5805);
+            
+        
+
+        marker_6eeb8f343be35ca00ee3ca4b4dad628b.bindPopup(popup_31cbe8495b21387dc87a421a64bc0fb7)
+        ;
+
+        
+    
+    
+            marker_6eeb8f343be35ca00ee3ca4b4dad628b.bindTooltip(
+                `<div>
+                     Hardisty Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_6eeb8f343be35ca00ee3ca4b4dad628b.setIcon(icon_a593bd0812422c76f10e4bd83531e8e3);
+            
+    
+            var marker_64b0564edc9ecca17e64800b325ad153 = L.marker(
+                [49.282, -123.12],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var icon_a506e54fdb7b1ac7700cda34efc01457 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "anchor",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_85dabe2051bb09a316b077604559a60f = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_f1447d72c1876b779247abf56ba0a283 = $(`<div id="html_f1447d72c1876b779247abf56ba0a283" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Westridge Marine Term</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">14.6M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$150M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_85dabe2051bb09a316b077604559a60f.setContent(html_f1447d72c1876b779247abf56ba0a283);
+            
+        
+
+        marker_64b0564edc9ecca17e64800b325ad153.bindPopup(popup_85dabe2051bb09a316b077604559a60f)
+        ;
+
+        
+    
+    
+            marker_64b0564edc9ecca17e64800b325ad153.bindTooltip(
+                `<div>
+                     Westridge Marine Term
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_64b0564edc9ecca17e64800b325ad153.setIcon(icon_a506e54fdb7b1ac7700cda34efc01457);
+            
+    
+            var marker_fcb7e4a59bd565417de92141e182d227 = L.marker(
+                [41.701, -87.491],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var icon_fe85a62594c5dfee805a49aa20c6bdd5 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_21b2bca13a93bb0769b0b5a3cad526c4 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_3e020ae227424543ec011f06c445252a = $(`<div id="html_3e020ae227424543ec011f06c445252a" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">BP Whiting (Chicago)</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">23.7M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$7.1B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_21b2bca13a93bb0769b0b5a3cad526c4.setContent(html_3e020ae227424543ec011f06c445252a);
+            
+        
+
+        marker_fcb7e4a59bd565417de92141e182d227.bindPopup(popup_21b2bca13a93bb0769b0b5a3cad526c4)
+        ;
+
+        
+    
+    
+            marker_fcb7e4a59bd565417de92141e182d227.bindTooltip(
+                `<div>
+                     BP Whiting (Chicago)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_fcb7e4a59bd565417de92141e182d227.setIcon(icon_fe85a62594c5dfee805a49aa20c6bdd5);
+            
+    
+            var marker_221613c02ef818cdc7bbd23bad03eae9 = L.marker(
+                [29.743, -95.011],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var icon_4b3f55ae2566bcebe559fe8f70fcd72b = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_f90b241c07f1c79404772595bc4bc083 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_b1b609614691c8d8917e24e621efa892 = $(`<div id="html_b1b609614691c8d8917e24e621efa892" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">Exxon Baytown (Gulf)</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">18.2M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$5.5B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_f90b241c07f1c79404772595bc4bc083.setContent(html_b1b609614691c8d8917e24e621efa892);
+            
+        
+
+        marker_221613c02ef818cdc7bbd23bad03eae9.bindPopup(popup_f90b241c07f1c79404772595bc4bc083)
+        ;
+
+        
+    
+    
+            marker_221613c02ef818cdc7bbd23bad03eae9.bindTooltip(
+                `<div>
+                     Exxon Baytown (Gulf)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_221613c02ef818cdc7bbd23bad03eae9.setIcon(icon_4b3f55ae2566bcebe559fe8f70fcd72b);
+            
+    
+            var marker_10535e361d5a111bd6fc6c1019cd1d2a = L.marker(
+                [42.974, -82.406],
+                {
+}
+            ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            var icon_18a1bcb541791f8acd16c9984d86db91 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_968bf2269b30a2afc389347c787caa28 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_2c0115a870719797e29aa035c4eacec9 = $(`<div id="html_2c0115a870719797e29aa035c4eacec9" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">Sarnia Refinery</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">6.5M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$2.0B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_968bf2269b30a2afc389347c787caa28.setContent(html_2c0115a870719797e29aa035c4eacec9);
+            
+        
+
+        marker_10535e361d5a111bd6fc6c1019cd1d2a.bindPopup(popup_968bf2269b30a2afc389347c787caa28)
+        ;
+
+        
+    
+    
+            marker_10535e361d5a111bd6fc6c1019cd1d2a.bindTooltip(
+                `<div>
+                     Sarnia Refinery
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_10535e361d5a111bd6fc6c1019cd1d2a.setIcon(icon_18a1bcb541791f8acd16c9984d86db91);
+            
+    
+            ant_path_889e5ae3e50bab14d712be7e532a78df = L.polyline.antPath(
+              [[56.991, -111.474], [53.546, -113.49]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            ant_path_889e5ae3e50bab14d712be7e532a78df.bindTooltip(
+                `<div>
+                     Pipeline: SUP_SUNCOR -> DC_EDM_HUB
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_1167d21667059cbc4012871766b84124 = L.polyline.antPath(
+              [[54.872, -110.638], [52.675, -111.311]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            ant_path_1167d21667059cbc4012871766b84124.bindTooltip(
+                `<div>
+                     Pipeline: SUP_CENOVUS -> DC_HARDISTY
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_250202421975661e1611b08f2b1124dc = L.polyline.antPath(
+              [[53.6, -113.4], [53.546, -113.49]],
+              {
+  "stroke": true,
+  "color": "#d63384",
+  "weight": 5,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "5,5",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#d63384",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 500,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            ant_path_250202421975661e1611b08f2b1124dc.bindTooltip(
+                `<div>
+                     Emergency_Truck: STRATEGIC_RESERVE -> DC_EDM_HUB
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_ce066822c8a1d46a6697d15b6424c3a7 = L.polyline.antPath(
+              [[53.546, -113.49], [52.675, -111.311]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            ant_path_ce066822c8a1d46a6697d15b6424c3a7.bindTooltip(
+                `<div>
+                     Pipeline: DC_EDM_HUB -> DC_HARDISTY
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_d670b296ec8c819601e3b71f81bc537d = L.polyline.antPath(
+              [[53.546, -113.49], [49.282, -123.12]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            ant_path_d670b296ec8c819601e3b71f81bc537d.bindTooltip(
+                `<div>
+                     Pipeline: DC_EDM_HUB -> DC_WESTRIDGE
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_dc83e35741569e7c62b7d88379227aa5 = L.polyline.antPath(
+              [[52.675, -111.311], [41.701, -87.491]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            ant_path_dc83e35741569e7c62b7d88379227aa5.bindTooltip(
+                `<div>
+                     Pipeline: DC_HARDISTY -> CUST_WHITING
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_a5b70357980959a8f86006b89ac72c6e = L.polyline.antPath(
+              [[52.675, -111.311], [29.743, -95.011]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            ant_path_a5b70357980959a8f86006b89ac72c6e.bindTooltip(
+                `<div>
+                     Pipeline: DC_HARDISTY -> CUST_BAYTOWN
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_f8ec6e8e3f85cc24b7d5004037cd5d35 = L.polyline.antPath(
+              [[52.675, -111.311], [42.974, -82.406]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_6e4e1e0db0b14843801f858ffc80fae5);
+        
+    
+            ant_path_f8ec6e8e3f85cc24b7d5004037cd5d35.bindTooltip(
+                `<div>
+                     Pipeline: DC_HARDISTY -> CUST_SARNIA
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var feature_group_8f97e2d782fc7d4b05ce688cffa80681 = L.featureGroup(
+                {
+}
+            );
+        
+    
+            var marker_e09ee21bea5ea09d44d245ba82e47a5e = L.marker(
+                [57.339, -111.75],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var icon_c5fbaa09395ce91d1b5102753ee194be = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_73d644fbb24a413d597f8b7a53a7bf2a = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_d779f4b2772caf826d0790d0eb11d3da = $(`<div id="html_d779f4b2772caf826d0790d0eb11d3da" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">CNRL Horizon</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">16.4M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$7.4B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_73d644fbb24a413d597f8b7a53a7bf2a.setContent(html_d779f4b2772caf826d0790d0eb11d3da);
+            
+        
+
+        marker_e09ee21bea5ea09d44d245ba82e47a5e.bindPopup(popup_73d644fbb24a413d597f8b7a53a7bf2a)
+        ;
+
+        
+    
+    
+            marker_e09ee21bea5ea09d44d245ba82e47a5e.bindTooltip(
+                `<div>
+                     CNRL Horizon
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_e09ee21bea5ea09d44d245ba82e47a5e.setIcon(icon_c5fbaa09395ce91d1b5102753ee194be);
+            
+    
+            var marker_a80ab0b6c390900f00db997a811912dd = L.marker(
+                [56.991, -111.474],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var icon_4ef3834518e48fe69fe653e6bae7e1c1 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_2f4ec9b9a80095dc6105d9f3490f170d = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_b900289a96583c64d2bc5e26f587b62a = $(`<div id="html_b900289a96583c64d2bc5e26f587b62a" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Suncor Base Plant</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">13.8M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$6.2B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_2f4ec9b9a80095dc6105d9f3490f170d.setContent(html_b900289a96583c64d2bc5e26f587b62a);
+            
+        
+
+        marker_a80ab0b6c390900f00db997a811912dd.bindPopup(popup_2f4ec9b9a80095dc6105d9f3490f170d)
+        ;
+
+        
+    
+    
+            marker_a80ab0b6c390900f00db997a811912dd.bindTooltip(
+                `<div>
+                     Suncor Base Plant
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_a80ab0b6c390900f00db997a811912dd.setIcon(icon_4ef3834518e48fe69fe653e6bae7e1c1);
+            
+    
+            var marker_1cfa2a53eb5d95ba4af1c37baaca9369 = L.marker(
+                [54.872, -110.638],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var icon_baf1fa3a68d051f7408c83e236eb13cc = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_e9e981f38c49a0539c51b5a5bf39b71a = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_b13e54182ad3476b808c1e3148f8982c = $(`<div id="html_b13e54182ad3476b808c1e3148f8982c" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Cenovus Foster Creek</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">11.6M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$5.2B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_e9e981f38c49a0539c51b5a5bf39b71a.setContent(html_b13e54182ad3476b808c1e3148f8982c);
+            
+        
+
+        marker_1cfa2a53eb5d95ba4af1c37baaca9369.bindPopup(popup_e9e981f38c49a0539c51b5a5bf39b71a)
+        ;
+
+        
+    
+    
+            marker_1cfa2a53eb5d95ba4af1c37baaca9369.bindTooltip(
+                `<div>
+                     Cenovus Foster Creek
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_1cfa2a53eb5d95ba4af1c37baaca9369.setIcon(icon_baf1fa3a68d051f7408c83e236eb13cc);
+            
+    
+            var marker_78199051032f9caa34c24c45c8f41b6b = L.marker(
+                [53.546, -113.49],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var icon_c7ec8b6dbf867222249d8b1ee4454ea9 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "random",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_bf962af6d5258fc4f766e0905aba2077 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_3cc34d32589de328231c6f7e63419ffe = $(`<div id="html_3cc34d32589de328231c6f7e63419ffe" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Edmonton Hub</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">30.2M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$300M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_bf962af6d5258fc4f766e0905aba2077.setContent(html_3cc34d32589de328231c6f7e63419ffe);
+            
+        
+
+        marker_78199051032f9caa34c24c45c8f41b6b.bindPopup(popup_bf962af6d5258fc4f766e0905aba2077)
+        ;
+
+        
+    
+    
+            marker_78199051032f9caa34c24c45c8f41b6b.bindTooltip(
+                `<div>
+                     Edmonton Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_78199051032f9caa34c24c45c8f41b6b.setIcon(icon_c7ec8b6dbf867222249d8b1ee4454ea9);
+            
+    
+            var marker_ada9bfab65b3ebc768ab680b92b9b072 = L.marker(
+                [52.675, -111.311],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var div_icon_1ac7c9e6ed6ca121988bab25d94094ba = L.divIcon({
+  "html": "\u003cdiv style=\"font-size:40px; color:red; text-shadow:0 0 10px black; text-align:center;\"\u003e\u003ci class=\"fa fa-times-circle\"\u003e\u003c/i\u003e\u003c/div\u003e",
+  "className": "empty",
+});
+        
+    
+            marker_ada9bfab65b3ebc768ab680b92b9b072.bindTooltip(
+                `<div>
+                     FAILURE: Hardisty Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_ada9bfab65b3ebc768ab680b92b9b072.setIcon(div_icon_1ac7c9e6ed6ca121988bab25d94094ba);
+            
+    
+            var marker_f28aaaeeea425e81776eb6d4f42c2c6e = L.marker(
+                [49.282, -123.12],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var icon_c5071e27a30f250e76d25f7eb0feca80 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "anchor",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_cc49e2dea31cda53d0ed21b8f1bc97f0 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_a90dc4d717452970b6d8049e5811ca8e = $(`<div id="html_a90dc4d717452970b6d8049e5811ca8e" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Westridge Marine Term</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">14.6M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$150M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_cc49e2dea31cda53d0ed21b8f1bc97f0.setContent(html_a90dc4d717452970b6d8049e5811ca8e);
+            
+        
+
+        marker_f28aaaeeea425e81776eb6d4f42c2c6e.bindPopup(popup_cc49e2dea31cda53d0ed21b8f1bc97f0)
+        ;
+
+        
+    
+    
+            marker_f28aaaeeea425e81776eb6d4f42c2c6e.bindTooltip(
+                `<div>
+                     Westridge Marine Term
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_f28aaaeeea425e81776eb6d4f42c2c6e.setIcon(icon_c5071e27a30f250e76d25f7eb0feca80);
+            
+    
+            var marker_9f35a06cc1de89baa1ad587b059b2cf5 = L.marker(
+                [53.5, -113.6],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var icon_67af04e67e3e922e18233606e0a5cbae = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "purple",
+  "iconColor": "white",
+  "icon": "train",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_6c06b141ab282e442d38a8083a8b74a1 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_23225891543a3ddf7faff9865c5dac9a = $(`<div id="html_23225891543a3ddf7faff9865c5dac9a" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid purple">Edmonton Rail Loader</h4>             <p style="margin:5px 0; font-size:12px;">Emergency Logistics</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">High Cap</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">High Tariff</td></tr>             </table>         </div>         </div>`)[0];
+                popup_6c06b141ab282e442d38a8083a8b74a1.setContent(html_23225891543a3ddf7faff9865c5dac9a);
+            
+        
+
+        marker_9f35a06cc1de89baa1ad587b059b2cf5.bindPopup(popup_6c06b141ab282e442d38a8083a8b74a1)
+        ;
+
+        
+    
+    
+            marker_9f35a06cc1de89baa1ad587b059b2cf5.bindTooltip(
+                `<div>
+                     Edmonton Rail Loader
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_9f35a06cc1de89baa1ad587b059b2cf5.setIcon(icon_67af04e67e3e922e18233606e0a5cbae);
+            
+    
+            var marker_e5209adf8e7cf838671a025b0bca6449 = L.marker(
+                [41.701, -87.491],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var icon_4a91901e3a6db9969efc2b81a766c730 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_16f88b8f4a28bfd89355abcca0058d4d = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_676c65c6db5e97cc06450f20cc8eee9c = $(`<div id="html_676c65c6db5e97cc06450f20cc8eee9c" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">BP Whiting (Chicago)</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">23.7M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$7.1B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_16f88b8f4a28bfd89355abcca0058d4d.setContent(html_676c65c6db5e97cc06450f20cc8eee9c);
+            
+        
+
+        marker_e5209adf8e7cf838671a025b0bca6449.bindPopup(popup_16f88b8f4a28bfd89355abcca0058d4d)
+        ;
+
+        
+    
+    
+            marker_e5209adf8e7cf838671a025b0bca6449.bindTooltip(
+                `<div>
+                     BP Whiting (Chicago)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_e5209adf8e7cf838671a025b0bca6449.setIcon(icon_4a91901e3a6db9969efc2b81a766c730);
+            
+    
+            var marker_599654ed014b6c6f0558b2a9ecd3afeb = L.marker(
+                [29.743, -95.011],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var icon_a68e2009bbb507d088dd831b5c9b9541 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_999b5c016812135831f1508a3f036b46 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_ace83d26f3dbdce737e06605dc610152 = $(`<div id="html_ace83d26f3dbdce737e06605dc610152" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">Exxon Baytown (Gulf)</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">18.2M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$5.5B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_999b5c016812135831f1508a3f036b46.setContent(html_ace83d26f3dbdce737e06605dc610152);
+            
+        
+
+        marker_599654ed014b6c6f0558b2a9ecd3afeb.bindPopup(popup_999b5c016812135831f1508a3f036b46)
+        ;
+
+        
+    
+    
+            marker_599654ed014b6c6f0558b2a9ecd3afeb.bindTooltip(
+                `<div>
+                     Exxon Baytown (Gulf)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_599654ed014b6c6f0558b2a9ecd3afeb.setIcon(icon_a68e2009bbb507d088dd831b5c9b9541);
+            
+    
+            var marker_afc90d1ef3db99d499eb8d7620dddb40 = L.marker(
+                [42.974, -82.406],
+                {
+}
+            ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            var icon_f0b8ca7fe3944a20e55848c21da7caef = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_5698487bd92568a1d5a6a37b8a516015 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_ac7610be3e52fbb6592f0de9b4e5b10e = $(`<div id="html_ac7610be3e52fbb6592f0de9b4e5b10e" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">Sarnia Refinery</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">6.5M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$2.0B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_5698487bd92568a1d5a6a37b8a516015.setContent(html_ac7610be3e52fbb6592f0de9b4e5b10e);
+            
+        
+
+        marker_afc90d1ef3db99d499eb8d7620dddb40.bindPopup(popup_5698487bd92568a1d5a6a37b8a516015)
+        ;
+
+        
+    
+    
+            marker_afc90d1ef3db99d499eb8d7620dddb40.bindTooltip(
+                `<div>
+                     Sarnia Refinery
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_afc90d1ef3db99d499eb8d7620dddb40.setIcon(icon_f0b8ca7fe3944a20e55848c21da7caef);
+            
+    
+            ant_path_30216955c2b33b0c95536e3d94f4061f = L.polyline.antPath(
+              [[57.339, -111.75], [53.546, -113.49]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            ant_path_30216955c2b33b0c95536e3d94f4061f.bindTooltip(
+                `<div>
+                     Pipeline: SUP_CNRL -> DC_EDM_HUB
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_b8360c978656e2cb2181bbd41eabebc2 = L.polyline.antPath(
+              [[56.991, -111.474], [53.546, -113.49]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            ant_path_b8360c978656e2cb2181bbd41eabebc2.bindTooltip(
+                `<div>
+                     Pipeline: SUP_SUNCOR -> DC_EDM_HUB
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_d5ff61c034559dbf8f2e5c6367f59bf3 = L.polyline.antPath(
+              [[53.546, -113.49], [49.282, -123.12]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            ant_path_d5ff61c034559dbf8f2e5c6367f59bf3.bindTooltip(
+                `<div>
+                     Pipeline: DC_EDM_HUB -> DC_WESTRIDGE
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_b464d0a40c6e447cf47d456d574a7230 = L.polyline.antPath(
+              [[53.546, -113.49], [53.5, -113.6]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            ant_path_b464d0a40c6e447cf47d456d574a7230.bindTooltip(
+                `<div>
+                     Truck: DC_EDM_HUB -> RAIL_LOADING_EDM
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_fbe13dd574c20b1c7a1b162ab0d0841d = L.polyline.antPath(
+              [[53.5, -113.6], [41.701, -87.491]],
+              {
+  "stroke": true,
+  "color": "#d63384",
+  "weight": 5,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "5,5",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#d63384",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 500,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            ant_path_fbe13dd574c20b1c7a1b162ab0d0841d.bindTooltip(
+                `<div>
+                     Emergency_Rail: RAIL_LOADING_EDM -> CUST_WHITING
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_0915ea8fd404a7f9e08786f30443f112 = L.polyline.antPath(
+              [[53.5, -113.6], [29.743, -95.011]],
+              {
+  "stroke": true,
+  "color": "#d63384",
+  "weight": 5,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "5,5",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#d63384",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 500,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_8f97e2d782fc7d4b05ce688cffa80681);
+        
+    
+            ant_path_0915ea8fd404a7f9e08786f30443f112.bindTooltip(
+                `<div>
+                     Emergency_Rail: RAIL_LOADING_EDM -> CUST_BAYTOWN
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            var feature_group_987a8151770197a0081bd4d7cfe99d9c = L.featureGroup(
+                {
+}
+            );
+        
+    
+            var marker_80f6bd3acad6dc8abbdb740e0f7184f6 = L.marker(
+                [57.339, -111.75],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var icon_556eafba7e28153195d0ea551c8e202f = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_8c66421d69b749e59079d05aeac2fbd5 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_4b31fc2b125f9e1434431b1d32ea52ad = $(`<div id="html_4b31fc2b125f9e1434431b1d32ea52ad" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">CNRL Horizon</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">16.4M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$7.4B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_8c66421d69b749e59079d05aeac2fbd5.setContent(html_4b31fc2b125f9e1434431b1d32ea52ad);
+            
+        
+
+        marker_80f6bd3acad6dc8abbdb740e0f7184f6.bindPopup(popup_8c66421d69b749e59079d05aeac2fbd5)
+        ;
+
+        
+    
+    
+            marker_80f6bd3acad6dc8abbdb740e0f7184f6.bindTooltip(
+                `<div>
+                     CNRL Horizon
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_80f6bd3acad6dc8abbdb740e0f7184f6.setIcon(icon_556eafba7e28153195d0ea551c8e202f);
+            
+    
+            var marker_2c96950b5e72db6aaf8876fc7faf024f = L.marker(
+                [56.991, -111.474],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var icon_5755f2ae4e5d5a143130b703da9e73bf = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_a113b20a17814133dba71d72c4211ffa = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_3d6668bcdd83fcbf326d6183e2fd5032 = $(`<div id="html_3d6668bcdd83fcbf326d6183e2fd5032" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Suncor Base Plant</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">13.8M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$6.2B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_a113b20a17814133dba71d72c4211ffa.setContent(html_3d6668bcdd83fcbf326d6183e2fd5032);
+            
+        
+
+        marker_2c96950b5e72db6aaf8876fc7faf024f.bindPopup(popup_a113b20a17814133dba71d72c4211ffa)
+        ;
+
+        
+    
+    
+            marker_2c96950b5e72db6aaf8876fc7faf024f.bindTooltip(
+                `<div>
+                     Suncor Base Plant
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_2c96950b5e72db6aaf8876fc7faf024f.setIcon(icon_5755f2ae4e5d5a143130b703da9e73bf);
+            
+    
+            var marker_13af090abf5c38e07f244563e346d299 = L.marker(
+                [54.872, -110.638],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var icon_40795e1580902f21e832a2946d04c0c9 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "darkred",
+  "iconColor": "white",
+  "icon": "industry",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_0648c1916ccd6b5cd26ffd4b41648c23 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_64c8a4ca9e5f881122a635fcb961cf73 = $(`<div id="html_64c8a4ca9e5f881122a635fcb961cf73" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid darkred">Cenovus Foster Creek</h4>             <p style="margin:5px 0; font-size:12px;">Supplier</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">11.6M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$5.2B Value</td></tr>             </table>         </div>         </div>`)[0];
+                popup_0648c1916ccd6b5cd26ffd4b41648c23.setContent(html_64c8a4ca9e5f881122a635fcb961cf73);
+            
+        
+
+        marker_13af090abf5c38e07f244563e346d299.bindPopup(popup_0648c1916ccd6b5cd26ffd4b41648c23)
+        ;
+
+        
+    
+    
+            marker_13af090abf5c38e07f244563e346d299.bindTooltip(
+                `<div>
+                     Cenovus Foster Creek
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_13af090abf5c38e07f244563e346d299.setIcon(icon_40795e1580902f21e832a2946d04c0c9);
+            
+    
+            var marker_e56f6796bc336880739f5d2c393ccf54 = L.marker(
+                [53.546, -113.49],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var icon_dd05136aaa804ae1ce4435d1e139e4c5 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "random",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_8658381153124234a2acd95ba7c39df4 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_8f2d4a043c0714c3ba1793be7d923b65 = $(`<div id="html_8f2d4a043c0714c3ba1793be7d923b65" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Edmonton Hub</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">30.2M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$300M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_8658381153124234a2acd95ba7c39df4.setContent(html_8f2d4a043c0714c3ba1793be7d923b65);
+            
+        
+
+        marker_e56f6796bc336880739f5d2c393ccf54.bindPopup(popup_8658381153124234a2acd95ba7c39df4)
+        ;
+
+        
+    
+    
+            marker_e56f6796bc336880739f5d2c393ccf54.bindTooltip(
+                `<div>
+                     Edmonton Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_e56f6796bc336880739f5d2c393ccf54.setIcon(icon_dd05136aaa804ae1ce4435d1e139e4c5);
+            
+    
+            var marker_68566e8eb27f8b7e12b94b78a9a5cc15 = L.marker(
+                [52.675, -111.311],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var icon_74d5a27897370a411ab67844c500ab0b = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "random",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_65f3ecb7be44d38bdba7405be70b845f = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_4c5037a48719f713b79e360a1b8f9797 = $(`<div id="html_4c5037a48719f713b79e360a1b8f9797" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Hardisty Terminal</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">50.0M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$500M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_65f3ecb7be44d38bdba7405be70b845f.setContent(html_4c5037a48719f713b79e360a1b8f9797);
+            
+        
+
+        marker_68566e8eb27f8b7e12b94b78a9a5cc15.bindPopup(popup_65f3ecb7be44d38bdba7405be70b845f)
+        ;
+
+        
+    
+    
+            marker_68566e8eb27f8b7e12b94b78a9a5cc15.bindTooltip(
+                `<div>
+                     Hardisty Terminal
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_68566e8eb27f8b7e12b94b78a9a5cc15.setIcon(icon_74d5a27897370a411ab67844c500ab0b);
+            
+    
+            var marker_59f5bd6955505ba004e5385aadcf004f = L.marker(
+                [49.282, -123.12],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var icon_70e3c3d53c267648e62c704ea6ab6242 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "blue",
+  "iconColor": "white",
+  "icon": "anchor",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_600ed4d81ac91626d8c3c98e33f0ec30 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_6c71ada42646f1d286759b150a121aac = $(`<div id="html_6c71ada42646f1d286759b150a121aac" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid blue">Westridge Marine Term</h4>             <p style="margin:5px 0; font-size:12px;">Distributor</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">14.6M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$150M Ops</td></tr>             </table>         </div>         </div>`)[0];
+                popup_600ed4d81ac91626d8c3c98e33f0ec30.setContent(html_6c71ada42646f1d286759b150a121aac);
+            
+        
+
+        marker_59f5bd6955505ba004e5385aadcf004f.bindPopup(popup_600ed4d81ac91626d8c3c98e33f0ec30)
+        ;
+
+        
+    
+    
+            marker_59f5bd6955505ba004e5385aadcf004f.bindTooltip(
+                `<div>
+                     Westridge Marine Term
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_59f5bd6955505ba004e5385aadcf004f.setIcon(icon_70e3c3d53c267648e62c704ea6ab6242);
+            
+    
+            var marker_4e648c75e34b912bb5e33dcfba202295 = L.marker(
+                [41.701, -87.491],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var div_icon_0db110ad25aa36ae5f4cf7ebe13cab4e = L.divIcon({
+  "html": "\u003cdiv style=\"font-size:40px; color:red; text-shadow:0 0 10px black; text-align:center;\"\u003e\u003ci class=\"fa fa-times-circle\"\u003e\u003c/i\u003e\u003c/div\u003e",
+  "className": "empty",
+});
+        
+    
+            marker_4e648c75e34b912bb5e33dcfba202295.bindTooltip(
+                `<div>
+                     FAILURE: BP Whiting (Chicago)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_4e648c75e34b912bb5e33dcfba202295.setIcon(div_icon_0db110ad25aa36ae5f4cf7ebe13cab4e);
+            
+    
+            var marker_e4c9c1b2c6cf66ece59504951b8fe466 = L.marker(
+                [29.743, -95.011],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var icon_bd94ab432790074ce934d2f1017ee0af = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_91bf0d44615c19b30cb2e5f936f55a5e = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_cf62b1fe0090ec5ba86139339a9f7913 = $(`<div id="html_cf62b1fe0090ec5ba86139339a9f7913" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">Exxon Baytown (Gulf)</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">18.2M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$5.5B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_91bf0d44615c19b30cb2e5f936f55a5e.setContent(html_cf62b1fe0090ec5ba86139339a9f7913);
+            
+        
+
+        marker_e4c9c1b2c6cf66ece59504951b8fe466.bindPopup(popup_91bf0d44615c19b30cb2e5f936f55a5e)
+        ;
+
+        
+    
+    
+            marker_e4c9c1b2c6cf66ece59504951b8fe466.bindTooltip(
+                `<div>
+                     Exxon Baytown (Gulf)
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_e4c9c1b2c6cf66ece59504951b8fe466.setIcon(icon_bd94ab432790074ce934d2f1017ee0af);
+            
+    
+            var marker_e5d8603654102abc8f98d0e005462683 = L.marker(
+                [42.974, -82.406],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var icon_6086bbe675c968bd933df66facaf2113 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "green",
+  "iconColor": "white",
+  "icon": "fire-extinguisher",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_9daa9d43dbaa6ef54e7d7ebf7220e834 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_e8ecc1573f60fb6de36de63f9661e690 = $(`<div id="html_e8ecc1573f60fb6de36de63f9661e690" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid green">Sarnia Refinery</h4>             <p style="margin:5px 0; font-size:12px;">Customer</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">6.5M m³/yr</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">$2.0B Rev</td></tr>             </table>         </div>         </div>`)[0];
+                popup_9daa9d43dbaa6ef54e7d7ebf7220e834.setContent(html_e8ecc1573f60fb6de36de63f9661e690);
+            
+        
+
+        marker_e5d8603654102abc8f98d0e005462683.bindPopup(popup_9daa9d43dbaa6ef54e7d7ebf7220e834)
+        ;
+
+        
+    
+    
+            marker_e5d8603654102abc8f98d0e005462683.bindTooltip(
+                `<div>
+                     Sarnia Refinery
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_e5d8603654102abc8f98d0e005462683.setIcon(icon_6086bbe675c968bd933df66facaf2113);
+            
+    
+            var marker_cde5d557d43bdd0c9bf3e561c2337436 = L.marker(
+                [35.986, -96.768],
+                {
+}
+            ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            var icon_ac62630706eb79906d92db940c010270 = L.AwesomeMarkers.icon(
+                {
+  "markerColor": "purple",
+  "iconColor": "white",
+  "icon": "warehouse",
+  "prefix": "fa",
+  "extraClasses": "fa-rotate-0",
+}
+            );
+        
+    
+        var popup_1c8a4aa8dd0f98f4bee59833ddeca5a2 = L.popup({
+  "maxWidth": 300,
+});
+
+        
+            
+                var html_24d4f7f9836cfb7cf46ffc8628b456db = $(`<div id="html_24d4f7f9836cfb7cf46ffc8628b456db" style="width: 100.0%; height: 100.0%;">         <div style="font-family:Arial; min-width:200px;">             <h4 style="margin:0; border-bottom:3px solid purple">Cushing Storage Hub</h4>             <p style="margin:5px 0; font-size:12px;">Strategic Storage</p>             <table style="width:100%; font-size:13px; background:#f9f9f9; padding:5px;">                 <tr><td><b>Vol:</b></td><td align="right">Buffer</td></tr>                 <tr><td><b>Value:</b></td><td align="right" style="color:green;">Lease Cost</td></tr>             </table>         </div>         </div>`)[0];
+                popup_1c8a4aa8dd0f98f4bee59833ddeca5a2.setContent(html_24d4f7f9836cfb7cf46ffc8628b456db);
+            
+        
+
+        marker_cde5d557d43bdd0c9bf3e561c2337436.bindPopup(popup_1c8a4aa8dd0f98f4bee59833ddeca5a2)
+        ;
+
+        
+    
+    
+            marker_cde5d557d43bdd0c9bf3e561c2337436.bindTooltip(
+                `<div>
+                     Cushing Storage Hub
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+                marker_cde5d557d43bdd0c9bf3e561c2337436.setIcon(icon_ac62630706eb79906d92db940c010270);
+            
+    
+            ant_path_7927a6f35fb25080df811819d5defa74 = L.polyline.antPath(
+              [[57.339, -111.75], [53.546, -113.49]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            ant_path_7927a6f35fb25080df811819d5defa74.bindTooltip(
+                `<div>
+                     Pipeline: SUP_CNRL -> DC_EDM_HUB
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_3f5f288539fc3203ee9de397775fdea8 = L.polyline.antPath(
+              [[56.991, -111.474], [53.546, -113.49]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            ant_path_3f5f288539fc3203ee9de397775fdea8.bindTooltip(
+                `<div>
+                     Pipeline: SUP_SUNCOR -> DC_EDM_HUB
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_18ddd9f3c5e4dd058891ddf2cd41c3b7 = L.polyline.antPath(
+              [[54.872, -110.638], [52.675, -111.311]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            ant_path_18ddd9f3c5e4dd058891ddf2cd41c3b7.bindTooltip(
+                `<div>
+                     Pipeline: SUP_CENOVUS -> DC_HARDISTY
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_524b0420b0b9a08ae6943642b6bf2931 = L.polyline.antPath(
+              [[53.546, -113.49], [52.675, -111.311]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            ant_path_524b0420b0b9a08ae6943642b6bf2931.bindTooltip(
+                `<div>
+                     Pipeline: DC_EDM_HUB -> DC_HARDISTY
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_046bbcfdddccf493423e99532100c4da = L.polyline.antPath(
+              [[53.546, -113.49], [49.282, -123.12]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            ant_path_046bbcfdddccf493423e99532100c4da.bindTooltip(
+                `<div>
+                     Pipeline: DC_EDM_HUB -> DC_WESTRIDGE
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_ebe1f2baf2cef2bb087aefd3e87ec3da = L.polyline.antPath(
+              [[52.675, -111.311], [29.743, -95.011]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            ant_path_ebe1f2baf2cef2bb087aefd3e87ec3da.bindTooltip(
+                `<div>
+                     Pipeline: DC_HARDISTY -> CUST_BAYTOWN
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_ed3a207f6ed26482652d6f1eb625d804 = L.polyline.antPath(
+              [[52.675, -111.311], [42.974, -82.406]],
+              {
+  "stroke": true,
+  "color": "#3388ff",
+  "weight": 4,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": null,
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#3388ff",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 1000,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            ant_path_ed3a207f6ed26482652d6f1eb625d804.bindTooltip(
+                `<div>
+                     Pipeline: DC_HARDISTY -> CUST_SARNIA
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+    
+            ant_path_a1315523ff1c820110eb89b335e79be6 = L.polyline.antPath(
+              [[52.675, -111.311], [35.986, -96.768]],
+              {
+  "stroke": true,
+  "color": "#d63384",
+  "weight": 5,
+  "opacity": 0.5,
+  "lineCap": "round",
+  "lineJoin": "round",
+  "dashArray": "5,5",
+  "dashOffset": null,
+  "fill": false,
+  "fillColor": "#d63384",
+  "fillOpacity": 0.2,
+  "fillRule": "evenodd",
+  "bubblingMouseEvents": true,
+  "smoothFactor": 1.0,
+  "noClip": false,
+  "paused": false,
+  "reverse": false,
+  "hardwareAcceleration": false,
+  "delay": 500,
+  "pulseColor": "#FFFFFF",
+}
+        ).addTo(feature_group_987a8151770197a0081bd4d7cfe99d9c);
+        
+    
+            ant_path_a1315523ff1c820110eb89b335e79be6.bindTooltip(
+                `<div>
+                     Emergency_Pipe: DC_HARDISTY -> CUSHING_STORAGE
+                 </div>`,
+                {
+  "sticky": true,
+}
+            );
+        
+</script>
+</html>
